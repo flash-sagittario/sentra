@@ -7,20 +7,43 @@
 ## 📁 Project Structure
 
 ```
-frontend/                            # React + TypeScript app (Vite)
+frontend/                             # React + TypeScript app (Vite)
 ├── src/
-│   ├── assets/
-│   ├── components/                   # Upload UI, chat interface, role-based dashboards
+│   ├── components/                   # UI pieces for the chat interface
+│   │   ├── Sidebar.tsx               # Left sidebar: chats, groups, row menus, user footer
+│   │   ├── ChatNavbar.tsx            # Top bar: chat title menu, sidebar toggle, documents button
+│   │   ├── ChatPane.tsx              # Message area with the composer, or the empty state
+│   │   ├── MessageList.tsx           # Renders the conversation (user and answer bubbles)
+│   │   ├── AnswerBubble.tsx          # Answer bubble: paragraphs, lists, Show more
+│   │   ├── UserBubble.tsx            # User question bubble, collapses when long
+│   │   ├── Composer.tsx              # Message input with the model picker
+│   │   ├── ModelPicker.tsx           # Model A/B/C picker 
+│   │   ├── ReferencedDocs.tsx        # Navbar button that opens the documents panel
+│   │   ├── SourcesPanel.tsx          # Right panel: referenced documents, Files list, preview
+│   │   ├── BrandMark.tsx             # Logo mark (size prop)
+│   │   ├── BrandLockup.tsx           # Logo mark plus the sentra wordmark
+│   │   └── ...                       # Small shared pieces: Icon, ContextMenu, ...
+│   ├── hooks/
+│   │   ├── useIsDock.ts              # Single JS check for the 700px dock breakpoint
+│   │   └── useCollapsible.ts         # Collapses tall content behind Show more
 │   ├── lib/
 │   │   ├── supabase.ts               # Supabase client, reads VITE_SUPABASE_URL / VITE_SUPABASE_KEY
-│   │   └── api.ts                    # apiFetch wrapper: attaches the Supabase JWT to every backend call, signs out on 401
+│   │   ├── api.ts                    # apiFetch wrapper: attaches the Supabase JWT to every backend call, signs out on 401
+│   │   ├── queryApi.ts               # Calls the backend /query endpoint through apiFetch
+│   │   ├── chatStore.ts              # Chat state: chats, groups, messages (in memory for now)
+│   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
+│   │   ├── sources.ts                # Referenced documents helpers (list from messages, filename split)
+│   │   └── sampleMessages.ts         # Visual-only sample chats 
 │   ├── pages/
 │   │   ├── SignIn.tsx                # Sign-in page, Supabase Auth email/password
-│   │   └── ...                       # more pages to come
-│   ├── App.tsx                       # Routes between SignIn and the signed-in view based on Supabase session state
-│   ├── index.css                     # global stylesheet & theme tokens
+│   │   ├── Chat.tsx                  # Signed-in view: sidebar, top bar, chat area, documents panel
+│   │   └── ...                      
+│   ├── types/
+│   │   └── chat.ts                   # Shared chat types (roles, views, models, messages)
+│   ├── App.tsx                       # Switches between SignIn and Chat based on Supabase session state
+│   ├── index.css                     # global stylesheet & theme tokens (app-* colors, text sizes, shadows)
 │   └── main.tsx
-├── .env.example                      # Template for required env vars (VITE_SUPABASE_URL, VITE_SUPABASE_KEY, VITE_API_URL)
+├── .env.example                      # Template for required env vars
 ├── index.html
 ├── vite.config.ts                    # includes @tailwindcss/vite (Tailwind v4, CSS-first, no config file)
 └── package.json
@@ -177,14 +200,26 @@ Model B verifies the token signature so a forged token cannot claim a role, whic
 
 ---
 
-## 🚀 Deployment (planned)
+## ☁️ OCI Deployment (planned)
 
-| Part | Where |
-|---|---|
-| Frontend | Vercel |
-| Backend | Vercel |
-| Database and auth | Supabase |
-| Raw document storage | OCI Object Storage (planned) |
+| Part | Where | What it does |
+|------|-------|--------------|
+| Frontend | Nginx container on an OCI Compute VM | Serves the built React app. |
+| Backend | FastAPI in a Docker container on the same VM | Handles API requests, behind Nginx. |
+| Compute VM | Private subnet, no public IP | Runs both containers with Docker. |
+| Entry point | OCI Load Balancer (L7, HTTPS), public subnet | Only public component, forwards traffic to Nginx on the VM. |
+| Network | One VCN with a public and a private subnet | Separates the load balancer from the VM. |
+| Internet Gateway | VCN, public subnet | Lets internet traffic reach the load balancer. |
+| NAT Gateway | VCN, private subnet | Lets the VM make outbound calls only, such as Supabase and Gemini. |
+| Service Gateway | VCN, private subnet | Private route from the VM to Object Storage and Vault, never over the internet. |
+| Route tables and security rules | VCN | Control what can talk to what, for example the load balancer reaches the VM only on the app port. |
+| Database and auth | Supabase (external managed service) | Stores users, vectors and metadata, and issues JWTs. |
+| LLM and embeddings | Google AI Studio, Gemini (external managed service) | Generates embeddings and answers. |
+| Raw document storage | OCI Object Storage (private bucket) | Stores uploaded documents. |
+| Secrets | OCI Vault | Holds API keys and credentials so they stay out of code and images. |
+| Isolation and access | Compartments and IAM policies | Separate Sentra resources and give each one least-privilege access. |
+| Preventive guardrails | Security Zone on the Sentra compartment | Blocks risky settings, such as a public bucket. |
+| Monitoring | Cloud Guard | Watches the tenancy for misconfigurations and suspicious activity. |
 
 ---
 
