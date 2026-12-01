@@ -24,8 +24,25 @@ An experimental, role-gated Retrieval-Augmented Generation (RAG) framework evalu
 | Embeddings | gemini-embedding-001, truncated to 768 dims via MRL | google-genai 2.23.0 |  
 | Generation | gemini-3.5-flash-lite (Google AI Studio) | google-genai 2.23.0 |
 | Config | python-dotenv | 1.2.3 |
-| Document Storage | OCI Object Storage | - |
-| Hosting | Vercel | - |
+
+---
+
+## ☁️ Cloud Stack (OCI)
+
+| Layer | OCI Service | Always Free Limit |
+|---|---|---|
+| Identity | Compartments + IAM | Always Free |
+| Network | VCN (public + private subnets) | 2 VCNs |
+| Network | Load Balancer (L7, Flexible) | 1 instance, 10 Mbps |
+| Network | Outbound Data Transfer | 10 TB per month |
+| Compute | Compute VM (Docker, Nginx) | Ampere A1: up to 4 OCPUs, 24 GB; or 2 AMD VMs (1/8 OCPU, 1 GB each) |
+| Storage | Block Volume (boot volume) | 200 GB total |
+| Storage | Object Storage | Always Free (20 GB) |
+| Secrets | Vault | Always Free |
+| Security | Security Zone | Always Free |
+| Security | Cloud Guard | Always Free |
+
+> Supabase (database, auth) and Google AI Studio (Gemini) are external managed services and are not part of the OCI stack.
 
 ---
 
@@ -96,9 +113,10 @@ Use these seeded accounts to test role-based access locally:
 
 | Milestone | Due | Focus |
 |---|---|---|
-| Month 1 | Sept 30, 2026 | Core RAG + ingestion + JWT auth + retrieval-time filtering (Model C) |
-| Month 2 | Oct 31, 2026 | Web app (upload, chat, dashboards) + cloud deployment + Model A/B switch |
-| Month 3 | Nov 30, 2026 | Audit logging + attack query set + evaluation script/results + report |
+| Month 1 | Sep 30, 2026 | Core RAG + ingestion + JWT auth + retrieval-time filtering (Model C) |
+| Month 2 | Dec 16, 2026 | Web App (OCI document upload, chat Interface) + Model switch + File View |
+| Month 3 | Dec 30, 2026 | Audit logging + Audit Log view + attack query set + evaluation results |
+| Month 4 | Jan 31, 2027 | OCI Deployment + Architecture + Resources & Services (free tier) |
 
 ---
 
