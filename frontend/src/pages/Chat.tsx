@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { useNavigate } from 'react-router'
 import ChatNavbar from '../components/ChatNavbar'
 import ChatPane from '../components/ChatPane'
 import Sidebar from '../components/Sidebar'
@@ -8,12 +9,12 @@ import useIsDock, { useIsWide } from '../hooks/useIsDock'
 import usePageTitle from '../hooks/usePageTitle'
 import { useChatStore } from '../lib/chatStore'
 import { askQuery, QueryRejectedError, REQUEST_FAILED_REPLY, splitAnswer } from '../lib/queryApi'
+import { roleFrom } from '../lib/role'
+import { VIEW_PATHS } from '../lib/routes'
 import { sourceRefsFrom } from '../lib/sources'
 import { supabase } from '../lib/supabase'
 import { clockTime, HATCH } from '../lib/ui'
-import type { AppRole, ModelId, View } from '../types/chat'
-
-const ROLES: AppRole[] = ['admin', 'hr', 'legal', 'employee']
+import type { ModelId, View } from '../types/chat'
 
 const PAGE_NAMES: Record<Exclude<View, 'chat'>, string> = { upload: 'Upload', audit: 'Audit log', all: 'All chats' }
 
@@ -30,12 +31,6 @@ function titleFrom(question: string) {
   return flat.length > TITLE_LENGTH ? `${flat.slice(0, TITLE_LENGTH)}...` : flat
 }
 
-// Same source the backend trusts: app_metadata.role. Unknown values get the least access.
-function roleFrom(session: Session): AppRole {
-  const role = session.user.app_metadata?.role
-  return ROLES.includes(role) ? (role as AppRole) : 'employee'
-}
-
 function Placeholder({ title, note, large = false }: { title: string; note: string; large?: boolean }) {
   return (
     <div className="w-full max-w-[960px]">
@@ -45,14 +40,15 @@ function Placeholder({ title, note, large = false }: { title: string; note: stri
   )
 }
 
-export default function Chat({ session }: { session: Session }) {
+// view comes from the URL (see App.tsx), so each page has its own address and the browser back button works.
+export default function Chat({ session, view }: { session: Session; view: View }) {
   const role = roleFrom(session)
+  const goTo = useNavigate()
   const store = useChatStore()
   const isDock = useIsDock()
   const isWide = useIsWide()
   const [open, setOpen] = useState(isDock)
   const [prevDock, setPrevDock] = useState(isDock)
-  const [view, setView] = useState<View>('chat')
   const [activeChatId, setActiveChatId] = useState<number | null>(null)
   const [model, setModel] = useState<ModelId>('C')
   const [docsOpen, setDocsOpen] = useState(false)
@@ -174,21 +170,21 @@ export default function Chat({ session }: { session: Session }) {
 
   function newChat() {
     setDocsOpen(false)
-    setView('chat')
+    if (view !== 'chat') goTo(VIEW_PATHS.chat)
     setActiveChatId(null)
     closeDrawer()
   }
 
   function selectChat(id: number) {
     if (id !== activeChatId) setDocsOpen(false)
-    setView('chat')
+    if (view !== 'chat') goTo(VIEW_PATHS.chat)
     setActiveChatId(id)
     closeDrawer()
   }
 
   function navigate(next: 'upload' | 'audit' | 'all') {
     setDocsOpen(false)
-    setView(next)
+    goTo(VIEW_PATHS[next])
     closeDrawer()
   }
 
