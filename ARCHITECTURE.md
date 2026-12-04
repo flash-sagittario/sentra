@@ -22,6 +22,8 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── SourcesPanel.tsx          # Right panel: referenced documents, Files list, preview
 │   │   ├── BrandMark.tsx             # Logo mark (size prop)
 │   │   ├── BrandLockup.tsx           # Logo mark plus the sentra wordmark
+│   │   ├── DotsBackground.tsx        # Drifting dotted grid background
+│   │   ├── ErrorPage.tsx             # Full-screen error page (code, title, lead, Back to chat); 404 and 403 use it
 │   │   └── ...                       # Small shared pieces: Icon, ContextMenu, ...
 │   ├── hooks/
 │   │   ├── useIsDock.ts              # Single JS check for the 700px dock breakpoint
@@ -34,9 +36,13 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
 │   │   ├── sources.ts                # Referenced documents helpers (list from messages, filename split)
 │   │   └── sampleMessages.ts         # Visual-only sample chats 
+│   │   ├── role.ts                   # roleFrom(session): reads app_metadata.role, unknown values become employee
+│   │   ├── routes.ts                 # VIEW_PATHS: the URL of each page (/, /all, /upload, /audit)
 │   ├── pages/
 │   │   ├── SignIn.tsx                # Sign-in page, Supabase Auth email/password
 │   │   ├── Chat.tsx                  # Signed-in view: sidebar, top bar, chat area, documents panel
+│   │   ├── NotFound.tsx              # 404 page, shown for any URL not in the route table
+│   │   ├── Forbidden.tsx             # 403 page, shown when a non-admin opens /upload or /audit
 │   │   └── ...                      
 │   ├── types/
 │   │   └── chat.ts                   # Shared chat types (roles, views, models, messages)
