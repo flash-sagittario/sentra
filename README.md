@@ -24,6 +24,7 @@ An experimental, role-gated Retrieval-Augmented Generation (RAG) framework evalu
 | Embeddings | gemini-embedding-001, truncated to 768 dims via MRL | google-genai 2.23.0 |  
 | Generation | gemini-3.5-flash-lite (Google AI Studio) | google-genai 2.23.0 |
 | Config | python-dotenv | 1.2.3 |
+| Routing | react-router | 8.5.3 |
 
 ---
 
@@ -42,7 +43,7 @@ An experimental, role-gated Retrieval-Augmented Generation (RAG) framework evalu
 | Security | Security Zone | Always Free |
 | Security | Cloud Guard | Always Free |
 
-> Supabase (database, auth) and Google AI Studio (Gemini) are external managed services and are not part of the OCI stack.
+> Supabase (database, auth) and Google AI Studio (Gemini) are external managed services.
 
 ---
 
@@ -93,8 +94,6 @@ Use these seeded accounts to test role-based access locally:
 | Legal | legal@sentra.com | Legal@123 |
 | Employee | employee@sentra.com | Employee@123 |
 
-> **Note:** These accounts are for local development and evaluation only. Do not use these credentials in production.
-
 ---
 
 ## 📋 Project Resources
@@ -114,7 +113,7 @@ Use these seeded accounts to test role-based access locally:
 | Milestone | Due | Focus |
 |---|---|---|
 | Month 1 | Sep 30, 2026 | Core RAG + ingestion + JWT auth + retrieval-time filtering (Model C) |
-| Month 2 | Dec 16, 2026 | Web App (OCI document upload, chat Interface) + Model switch + File View |
+| Month 2 | Nov 16, 2026 | Web App (OCI document upload, chat Interface) + Model switch + File View |
 | Month 3 | Dec 30, 2026 | Audit logging + Audit Log view + attack query set + evaluation results |
 | Month 4 | Jan 31, 2027 | OCI Deployment + Architecture + Resources & Services (free tier) |
 
