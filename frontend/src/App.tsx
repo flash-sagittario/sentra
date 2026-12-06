@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Route, Routes, useSearchParams } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { roleFrom } from './lib/role'
-import { VIEW_PATHS } from './lib/routes'
+import { LOGIN_PATH, safeNext, VIEW_PATHS } from './lib/routes'
 import { supabase } from './lib/supabase'
 import Chat from './pages/Chat'
 import Forbidden from './pages/Forbidden'
@@ -25,18 +25,38 @@ function ChatRoute({ session, view, adminOnly = false }: { session: Session; vie
   return <Chat session={session} view={view} />
 }
 
+// Signed out: every URL except /login goes to /login. The page the user typed travels in ?next=, so after
+// login they land there. keepNext is false after a sign-out in this tab, so the next person on this
+// computer starts at "/" and not on the page the last person left open.
+function ToLogin({ keepNext }: { keepNext: boolean }) {
+  const { pathname, search } = useLocation()
+  const target = pathname + search
+  const to = keepNext && target !== VIEW_PATHS.chat ? `${LOGIN_PATH}?next=${encodeURIComponent(target)}` : LOGIN_PATH
+  return <Navigate to={to} replace />
+}
+
+// Signed in and opened /login (or just signed in on it): go to ?next= if it is a safe path, else "/".
+function LoginRedirect() {
+  const [params] = useSearchParams()
+  return <Navigate to={safeNext(params.get('next'))} replace />
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  // True once this tab has had a session. After that, being signed out means the user signed out.
+  const [signedInBefore, setSignedInBefore] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
+      if (data.session) setSignedInBefore(true)
       setLoading(false)
     })
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
+      if (newSession) setSignedInBefore(true)
     })
 
     return () => listener.subscription.unsubscribe()
@@ -44,11 +64,18 @@ function App() {
 
   if (loading) return null
 
-  // Signed out: sign-in at any URL. The URL is left alone, so after login the user lands on the page they typed.
-  if (!session) return <SignIn />
+  if (!session) {
+    return (
+      <Routes>
+        <Route path={LOGIN_PATH} element={<SignIn />} />
+        <Route path="*" element={<ToLogin keepNext={!signedInBefore} />} />
+      </Routes>
+    )
+  }
 
   return (
     <Routes>
+      <Route path={LOGIN_PATH} element={<LoginRedirect />} />
       <Route path={VIEW_PATHS.chat} element={<ChatRoute session={session} view="chat" />} />
       <Route path={VIEW_PATHS.all} element={<ChatRoute session={session} view="all" />} />
       <Route path={VIEW_PATHS.upload} element={<ChatRoute session={session} view="upload" adminOnly />} />
