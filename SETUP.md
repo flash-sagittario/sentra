@@ -4,7 +4,7 @@
 
 # ⚙️ Setup Guide
 
-How to run Sentra locally: the FastAPI backend, the Supabase database, and the test scripts.
+How to run Sentra locally: the FastAPI backend, the Supabase database (documents and chat history), and the test scripts.
 
 ---
 
@@ -53,6 +53,8 @@ FRONTEND_ORIGINS=http://localhost:5173
 
 `.env` is ignored by git. Only `.env.example` is committed.
 
+> **Chat history needs no extra variables.** It is read and written with the signed-in user's own JWT and the publishable key. The service key is never used for it, so even Admin cannot read other people's chats.
+
 ---
 
 ## 📦 Install Dependencies
@@ -65,7 +67,7 @@ python -m venv venv
 source venv/Scripts/activate      # Windows (Git Bash)
 # source venv/bin/activate        # macOS / Linux
 pip install -r requirements.txt
-`or`
+# or:
 python -m pip install -r requirements.txt
 ```
 
@@ -90,8 +92,14 @@ Expected: a path ending in `venv/Scripts/python` (or `venv/bin/python`).
    | 2 | `add_chunk_filename.sql` | Adds `chunks.filename` and backfills existing rows. |
    | 3 | `match_chunks.sql` | Creates the vector search function used by `/query`. |
    | 4 | `rls_chunks_policy.sql` | Creates the Row-Level Security policy on `chunks` (Model C). |
+   | 5 | `chat_history.sql` | Creates `chat_groups`, `chats` and `messages` with owner-only RLS, two triggers, and the `list_chats` search function. |
+
+   The chat history tables are separate from the document tables, so nothing needs to be ingested for them. `chat_history.sql` must run after `create_tables.sql` but does not depend on the other files.
 
 3. Create the four demo users (Admin, HR, Legal, Employee) in Supabase Auth. Set each user's `role` in **`app_metadata`**, for example `{"role": "hr"}`. The RLS policy reads the role from there. `user_metadata` is not used for access, because users can edit it.
+
+   **Every user must have a `role` in `app_metadata`.** Chat history stamps that role on each saved message, so saving a message fails for a user without one.
+
 4. Check the roles were set:
 
    ```sql
@@ -100,7 +108,7 @@ Expected: a path ending in `venv/Scripts/python` (or `venv/bin/python`).
 
 5. Ingest the corpus (next section).
 
-Access rules enforced by the RLS policy (Model C):
+Access rules enforced by the RLS policy on documents (Model C):
 
 | Role | Sees |
 |---|---|
@@ -108,6 +116,44 @@ Access rules enforced by the RLS policy (Model C):
 | HR | HR and public chunks. |
 | Legal | Legal and public chunks. |
 | Employee | Public chunks only. |
+
+Chat history follows a different rule. Roles do not matter here, ownership does:
+
+| Role | Sees in chat history |
+|---|---|
+| Any role, including Admin | Only their own chats, groups and messages. |
+
+The role saved with each message is filled in by the database from the JWT, so the browser cannot forge it. The reasoning behind these choices is in [DECISIONS.md](./DECISIONS.md).
+
+### Chat history: what to expect
+
+- **There is no sample data.** The old sample messages are gone. After setup the sidebar starts empty, and a chat appears once someone signs in and asks a question.
+- **Re-running `chat_history.sql` is safe**, but it does not change the columns of tables that already exist. Policies, grants, triggers and functions are replaced with the current version.
+- **Starting over.** While the tables are empty (or you are happy to lose every saved chat), run:
+
+  ```sql
+  drop table public.messages, public.chats, public.chat_groups;
+  ```
+
+  then run `chat_history.sql` again.
+
+- **Deleting a chat in the interface is permanent.** There is no soft delete or trash. The chat row is removed from the database, and all of its messages are removed with it. It cannot be undone, and nobody (including Admin) can recover it. Deleting a **group** is different: it only ungroups its chats, which move to "Uncategorized". They are not deleted.
+- **Back up before bulk changes.** If you need a safety copy, export the tables from the Supabase Table Editor (CSV) and restore in this order: `chat_groups`, `chats`, `messages`. Keep the `id` columns.
+- **Deleting a user deletes their chats.** The chat tables reference `auth.users` with `on delete cascade`. If you delete and recreate a demo user, the new account gets a new ID and the old chats are gone for good. Edit demo users in place instead of recreating them.
+
+### Check the chat history setup
+
+Run these in the SQL editor. RLS must be `true` on all three tables, and each table must have one policy:
+
+```sql
+select tablename, rowsecurity from pg_tables
+where schemaname = 'public' and tablename in ('chat_groups', 'chats', 'messages');
+
+select tablename, policyname, cmd from pg_policies
+where schemaname = 'public' and tablename in ('chat_groups', 'chats', 'messages');
+```
+
+Then test the privacy rule by hand: sign in as HR and ask a question, so a chat is created. Sign out and sign in as Admin. The HR chat must **not** appear.
 
 ---
 
@@ -151,7 +197,7 @@ cd backend
 source venv/Scripts/activate      # Windows (Git Bash), skip if already active
 # source venv/bin/activate        # macOS / Linux
 uvicorn main:app --reload
-`or`
+# or:
 python -m uvicorn main:app --reload
 ```
 
@@ -164,7 +210,7 @@ Install dependencies:
 ```bash
 cd frontend
 npm install
-`or`
+# or:
 npm ci
 ```
 
@@ -194,7 +240,7 @@ Run the dev server:
 npm run dev
 ```
 
-Sign in at the printed local URL with any of the four demo accounts (see [README](./README.md)).
+Sign in at the printed local URL with any of the four demo accounts (see [README](./README.md)). The sidebar starts empty. Ask a question and the chat is saved to your account.
 
 ---
 
@@ -238,7 +284,7 @@ Set `ACCESS_MODEL` in `.env` and restart the server. The model is chosen once pe
 | B | Application-layer filter in FastAPI. | `SUPABASE_SERVICE_KEY`. |
 | C | Retrieval-layer enforcement through Postgres RLS. | None. Default. |
 
-The same prompt and the same generation model are used for all three, so differences in results come from the authorization layer.
+The same prompt and the same generation model are used for all three, so differences in results come from the authorization layer. The model switch affects document retrieval only. Chat history is always protected by its own RLS policies, whichever model is active, and each saved message records which model (A, B or C) answered it.
 
 ---
 
@@ -247,8 +293,14 @@ The same prompt and the same generation model are used for all three, so differe
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Python was not found; run without arguments to install from the Microsoft Store`, followed by empty JWT warnings. | The venv is not active in this terminal, so `python` can resolve to the Microsoft Store stub. Older versions of `get_tokens.sh` called `python3`, which a Windows venv does not provide. | Run `source venv/Scripts/activate` in `backend/`, check `which python`, then rerun the script. |
-| `bash: .../venv/Scripts/pip: Permission denied`. | The `pip` launcher file is blocked on this machine. | Use `python -m pip` instead of `pip`. | Smart App Control has blocked part of this app |
+| `bash: .../venv/Scripts/pip: Permission denied`. | The `pip` launcher file is blocked on this machine (for example, Smart App Control has blocked part of this app). | Use `python -m pip` instead of `pip`. |
 | `ModuleNotFoundError` when starting the server. | The packages went into the wrong Python. | Activate the venv, check `which python`, then run `python -m pip install -r requirements.txt`. |
+| Saving a chat message fails with `null value in column "role"`. | The signed-in user has no `role` in `app_metadata`. | Set it in Supabase Auth, then sign out and in again so the JWT refreshes. |
+| "A group with that name already exists." (error code `23505`). | Group names are unique per person, ignoring capitals and outer spaces. | Expected. Choose another name. |
+| `permission denied for table chats` (or `chat_groups`, `messages`). | `chat_history.sql` was not run, or it stopped before the grants. | Run it again. It is safe to re-run. |
+| `relation "public.chats" does not exist`. | `chat_history.sql` was not run. | Run it in the SQL editor. |
+| The sidebar is empty after sign-in. | There is no sample data any more. | Expected. Ask a question to create a chat. |
+| Admin cannot see another user's chat. | Chat history is owner-only by design. | Expected. Not a bug. |
 
 ## 🪟 New Windows Machine Notes
 
@@ -256,5 +308,6 @@ The same prompt and the same generation model are used for all three, so differe
 - Clone into a dedicated folder such as `D:\sentra`, never into the root of a drive.
 - Git for Windows 2.56 and later shows `UCRT64` in the prompt instead of `MINGW64`. This is normal.
 - Copy the `.env` files from a secure backup, never through git, email or chat.
+- Do not delete and recreate the demo users on a database that holds chats you want to keep. Their chats are deleted with them.
 
 ---
