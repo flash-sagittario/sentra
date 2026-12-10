@@ -8,6 +8,7 @@
   --color-app-border: #333333;
   --color-app-border-strong: #4a4a4a;
   --color-app-border-input: #555555;
+  --color-app-edge: #262626; /* quiet divider between the sidebars and the page */
   --color-app-text: #f5f5f5;
   --color-app-text-dim: #a3a3a3;
   --color-app-muted: #6b6b6b;
