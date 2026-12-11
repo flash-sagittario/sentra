@@ -18,26 +18,36 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── UserBubble.tsx            # User question bubble, collapses when long
 │   │   ├── Composer.tsx              # Message input with the model picker
 │   │   ├── ModelPicker.tsx           # Model A/B/C picker 
+│   │   ├── ContextMenu.tsx           # Row menu for chats and groups: pin, rename, move to group (submenu, new group), delete
+│   │   ├── ConfirmDialog.tsx         # (title, body, Cancel / danger button); Escape or backdrop click cancels
+│   │   ├── InlineInput.tsx           # Inline text field for renaming and new group names; Enter saves, Escape cancels
 │   │   ├── ReferencedDocs.tsx        # Navbar button that opens the documents panel
 │   │   ├── SourcesPanel.tsx          # Right panel: referenced documents, Files list, preview
 │   │   ├── BrandMark.tsx             # Logo mark (size prop)
 │   │   ├── BrandLockup.tsx           # Logo mark plus the sentra wordmark
 │   │   ├── DotsBackground.tsx        # Drifting dotted grid background
 │   │   ├── ErrorPage.tsx             # Full-screen error page (code, title, lead, Back to chat); 404 and 403 use it
+│   │   ├── AllChats.tsx              # All-chats page (/all): full chat list with search and filters
+│   │   ├── ChatSkeleton.tsx          # Loading placeholder for the message area while a chat loads
+│   │   ├── SidebarSkeleton.tsx       # Loading placeholder for the sidebar chat and group list
 │   │   └── ...                       # Small shared pieces: Icon, ContextMenu, ...
 │   ├── hooks/
 │   │   ├── useIsDock.ts              # Single JS check for the 700px dock breakpoint
 │   │   └── useCollapsible.ts         # Collapses tall content behind Show more
+│   │   └── useLongPress.ts           # Hide row dots on touch screens, add sidebar long press
+│   │   └── usePageTitle.ts           # Sets the browser tab title while a page is mounted, restores the previous one on leave
 │   ├── lib/
 │   │   ├── supabase.ts               # Supabase client, reads VITE_SUPABASE_URL / VITE_SUPABASE_KEY
 │   │   ├── api.ts                    # apiFetch wrapper: attaches the Supabase JWT to every backend call, signs out on 401
 │   │   ├── queryApi.ts               # Calls the backend /query endpoint through apiFetch
-│   │   ├── chatStore.ts              # Chat state: chats, groups, messages (in memory for now)
+│   │   ├── chatStore.ts              # Chat state: chats, groups, messages, saved in Supabase
 │   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
+│   │   ├── chatApi.ts                # All Supabase calls for chat history (chats, messages, groups)
+│   │   ├── dates.ts                  # clockTimeOf: saved timestamp to HH:MM for the bubbles
 │   │   ├── sources.ts                # Referenced documents helpers (list from messages, filename split)
-│   │   └── sampleMessages.ts         # Visual-only sample chats 
 │   │   ├── role.ts                   # roleFrom(session): reads app_metadata.role, unknown values become employee
-│   │   ├── routes.ts                 # VIEW_PATHS: the URL of each page (/, /all, /upload, /audit)
+│   │   └── routes.ts                 # VIEW_PATHS: the URL of each page (/, /all, /upload, /audit)
+│   │   ├── ui.ts                     # Shared Tailwind class strings 
 │   ├── pages/
 │   │   ├── SignIn.tsx                # Sign-in page, Supabase Auth email/password
 │   │   ├── Chat.tsx                  # Signed-in view: sidebar, top bar, chat area, documents panel
@@ -50,7 +60,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   ├── index.css                     # global stylesheet & theme tokens (app-* colors, text sizes, shadows)
 │   └── main.tsx
 ├── .env.example                      # Template for required env vars
-├── index.html
+├── index.html                        # Default tab title "Sign In | Sentra"
 ├── vite.config.ts                    # includes @tailwindcss/vite (Tailwind v4, CSS-first, no config file)
 └── package.json
 ```
@@ -68,7 +78,8 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── create_tables.sql         #   1. documents and chunks tables
 │   │   ├── add_chunk_filename.sql    #   2. chunks.filename column and backfill
 │   │   ├── match_chunks.sql          #   3. vector search function
-│   │   └── rls_chunks_policy.sql     #   4. Row-Level Security policy (Model C)
+│   │   ├── rls_chunks_policy.sql     #   4. Row-Level Security policy (Model C)
+│   │   └── chat_history.sql          #   5. chat_groups, chats and messages, owner-only RLS, triggers, list_chats
 │   └── test_results/
 │       ├── csv_files/                # Test run outputs (CSV and summary .md per run)
 │       │   └── ...
@@ -89,23 +100,6 @@ frontend/                             # React + TypeScript app (Vite)
 ├── TESTING.md
 └── DECISIONS.md
 ```
-
----
-
-## 🔄 Pipeline Status
-
-The scoping document describes an eight-stage pipeline. Where each stage stands:
-
-| # | Stage | Status |
-|---|---|---|
-| 1 | Document upload (web UI) | Planned (Month 2) |
-| 2 | Cloud storage of raw files | PDFs are read from `backend/corpus/`; OCI Object Storage is planned (Month 2) |
-| 3 | Chunking and embedding | Done: 800 characters, 100 overlap, `gemini-embedding-001` truncated to 768 dims |
-| 4 | Vector indexing | Done: Supabase Postgres with `pgvector` |
-| 5 | Authenticated query | Done: Supabase Auth JWT, role in `app_metadata` |
-| 6 | Filtered retrieval | Done: Postgres RLS (Model C), FastAPI filter (Model B) |
-| 7 | Answer generation | Done: Gemini, prompt built in `prompts.py` |
-| 8 | Audit logging | Planned (Month 3) |
 
 ---
 
@@ -140,7 +134,21 @@ Model C is the design under test: restricted rows are filtered inside the databa
 
 ## 🗄️ Database Schema
 
-Two tables, created by the files in `backend/sql/`.
+Five tables in the `public` schema. Two hold the documents and are created by `create_tables.sql` and `add_chunk_filename.sql`. Three hold the chat history and are created by `chat_history.sql`. The two groups follow different access rules: documents are filtered **by role**, chat history is filtered **by owner**.
+
+```mermaid
+erDiagram
+    documents ||--o{ chunks : "document_id (on delete cascade)"
+    auth_users ||--o{ chat_groups : "user_id (on delete cascade)"
+    auth_users ||--o{ chats : "user_id (on delete cascade)"
+    auth_users ||--o{ messages : "user_id (on delete cascade)"
+    chat_groups |o--o{ chats : "group_id (on delete set null)"
+    chats ||--o{ messages : "chat_id (on delete cascade)"
+```
+
+`auth_users` is Supabase's own `auth.users` table.
+
+### Document tables
 
 **`documents`**: one row per ingested file.
 
@@ -157,7 +165,7 @@ Two tables, created by the files in `backend/sql/`.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `uuid` | Primary key, generated. |
-| `document_id` | `uuid` |The parent `documents` row. Deleting a document deletes its chunks (`on delete cascade`).|
+| `document_id` | `uuid` | The parent `documents` row. Deleting a document deletes its chunks (`on delete cascade`). |
 | `content` | `text` | Required. The chunk text. |
 | `role` | `text` | Required. Same tag as the parent document. |
 | `embedding` | `vector(768)` | `gemini-embedding-001`, truncated to 768 dimensions. |
@@ -166,24 +174,83 @@ Two tables, created by the files in `backend/sql/`.
 
 Every chunk carries one of four tags in `role`: `admin`, `hr`, `legal` or `public`. The manifest's `department` column becomes this value.
 
-**Row-Level Security**
+### Chat history tables
+
+**`chat_groups`**: folders a person creates to organise their chats.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | Primary key, generated. |
+| `user_id` | `uuid` | The owner. Defaults to `auth.uid()`. References `auth.users` (`on delete cascade`). |
+| `name` | `text` | Required, 1 to 60 characters. Unique per person, ignoring capitals and outer spaces. |
+| `created_at` | `timestamptz` | Defaults to `now()`. |
+
+**`chats`**: one row per conversation.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | Primary key, generated. |
+| `user_id` | `uuid` | The owner. Defaults to `auth.uid()`. References `auth.users` (`on delete cascade`). |
+| `group_id` | `uuid` | Optional. `null` means "Uncategorized". Deleting a group sets this to `null`; it does not delete the chats. |
+| `title` | `text` | Required, 1 to 80 characters. |
+| `pinned` | `boolean` | Defaults to `false`. A pinned chat keeps its `group_id`. |
+| `created_at` | `timestamptz` | Defaults to `now()`. |
+| `updated_at` | `timestamptz` | Last activity. Raised when a message is saved and when the chat is moved to a group. Rename and pin do not change it. |
+
+**`messages`**: one row per question and answer pair.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | Primary key, generated. |
+| `chat_id` | `uuid` | The parent `chats` row. Deleting a chat deletes its messages (`on delete cascade`). |
+| `user_id` | `uuid` | The owner. Defaults to `auth.uid()`. References `auth.users` (`on delete cascade`). |
+| `question` | `text` | Required, at most 2000 characters (same limit as the backend and frontend). |
+| `answer` | `text` | Required. A message is saved only once its answer has arrived. |
+| `sources` | `text[]` | Source filenames. Defaults to an empty array. No chunk content is stored. |
+| `model` | `text` | Required. `A`, `B` or `C`. |
+| `role` | `text` | The role at that moment (`admin`, `hr`, `legal` or `employee`). Filled in by the database from the JWT `app_metadata`, never sent by the app. |
+| `asked_at` | `timestamptz` | Required. Set by the app when the question is sent. |
+| `answered_at` | `timestamptz` | Defaults to `now()`. |
+| `edited_at` | `timestamptz` | Optional. Set by the database when a message is edited. |
+
+**Indexes** (chat history): `chats (user_id, updated_at desc, id desc)` for the sidebar and the All chats page, `chats (group_id)`, `messages (chat_id, asked_at)` for opening a chat, and a unique index on `chat_groups (user_id, lower(btrim(name)))`.
+
+**Triggers** (on `messages`)
+
+| Trigger | When | What it does |
+|---|---|---|
+| `messages_touch_chat` | After insert | Sets the parent chat's `updated_at` to `now()`, so the chat moves to the top. |
+| `messages_stamp_edit` | Before update | Re-stamps `role` from the JWT and sets `edited_at`, so an edit cannot forge either. |
+
+### Row-Level Security
 
 | Table | RLS | Policy |
 |---|---|---|
 | `chunks` | On | `role_based_chunk_access` (SELECT, `authenticated`): a row is visible if its `role` is `public`, equals the caller's role, or the caller is `admin`. The caller's role comes from `app_metadata.role` in the JWT. |
 | `documents` | On | None on purpose. Public clients get no rows; only the service key can read or write it. |
+| `chat_groups` | On | `own_chat_groups` (ALL, `authenticated`): `user_id` must equal `auth.uid()`. |
+| `chats` | On | `own_chats` (ALL, `authenticated`): `user_id` must equal `auth.uid()`, and a chat can only be placed in a group the same person owns. |
+| `messages` | On | `own_messages` (ALL, `authenticated`): `user_id` must equal `auth.uid()`, and a message can only be added to a chat the same person owns. |
+
+The three chat policies have no Admin exception. Admin sees only their own chat history.
+
+### Functions
 
 **`match_chunks(query_embedding, match_count)`** returns the nearest chunks by cosine distance, with `id`, `document_id`, `content`, `role`, `filename` and `similarity`. It runs as the caller (no `SECURITY DEFINER`), so RLS applies whenever it is called with a user's JWT.
 
-**Privileges**
+**`list_chats(term, page_size, after_updated_at, after_id, only_pinned, only_group, only_ungrouped)`** powers the All chats page. It returns `id`, `group_id`, `title`, `pinned`, `created_at` and `updated_at`, newest first. `term` matches the title, a question or an answer, as literal text. Paging is keyset based (pass the `updated_at` and `id` of the last row received) and a page holds at most 100 rows. It also runs as the caller, so a person only ever finds their own chats. Execute is granted to `authenticated` only.
 
-| Role | `documents` | `chunks` |
-|---|---|---|
-| `anon` | None | None |
-| `authenticated` | None | `SELECT`, filtered by the RLS policy |
-| `service_role` | Full access | Full access |
+### Privileges
 
-`service_role` is used by `ingest.py` and by Models A and B. It bypasses RLS, so its key must never be set on the public deployment.
+| Role | `documents` | `chunks` | `chat_groups`, `chats` | `messages` |
+|---|---|---|---|---|
+| `anon` | None | None | None | None |
+| `authenticated` | None | `SELECT`, filtered by the RLS policy | `SELECT`, `INSERT`, `UPDATE`, `DELETE`, own rows only | `SELECT`, `INSERT`, `DELETE`, own rows only. `UPDATE` only on `question`, `answer`, `sources`, `model`, `answered_at` and `edited_at` |
+| `service_role` | Full access | Full access | Not used | Not used |
+
+`service_role` is used by `ingest.py` and by Models A and B. It bypasses RLS, so its key must never be set on the public deployment. It is not used for chat history, which runs on the signed-in person's own JWT.
+
+On `messages`, the `id`, `chat_id`, `user_id` and `asked_at` columns can never be changed after insert.
 
 ---
 
@@ -235,6 +302,7 @@ Model B verifies the token signature so a forged token cannot claim a role, whic
 |---|---|
 | `main` | Stable and protected: PR only |
 | `dev` | Active development branch, local changes |
+| `feature/*` | For isolated feature work |
 | `vercel` | Hosting demo version only |
 
 **Workflow:** work happens directly on `dev`; `dev` is merged into `main` and cherry-picked to `vercel` keeping the branch stable and the hosted demo in sync.
