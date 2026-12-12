@@ -5,6 +5,7 @@ import Icon from './Icon'
 import InlineInput from './InlineInput'
 import ReferencedDocs from './ReferencedDocs'
 import type { ChatStore } from '../lib/chatStore'
+import { NAV_FADE } from '../lib/ui'
 import type { ChatSummary } from '../types/chat'
 
 const TITLE_LENGTH = 60 // navbar rename limit, as in the mockup (the sidebar rename allows 40)
@@ -24,17 +25,21 @@ interface Props {
   showToggle: boolean
   store: ChatStore
   onOpenSidebar: () => void
-  onDeleteChat: (id: number) => void
+  onDeleteChat: (id: string) => void
+  /** true while the open chat is loading: shows a title placeholder when the title is not known yet */
+  loading?: boolean
+  /** true on the chat page: a soft fade under the bar so messages are not cut off sharply */
+  fade?: boolean
 }
 
 const noop = () => {}
 
 // Top bar of the chat page: sidebar toggle, the open chat's title (click for the same chat menu
 // as the sidebar rows, rename happens in place) and the referenced documents button.
-export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggleDocs, docsButtonRef, showToggle, store, onOpenSidebar, onDeleteChat }: Props) {
-  const [menu, setMenu] = useState<{ id: number; trigger: HTMLElement } | null>(null)
-  const [renamingId, setRenamingId] = useState<number | null>(null)
-  const [deletingId, setDeletingId] = useState<number | null>(null)
+export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggleDocs, docsButtonRef, showToggle, store, onOpenSidebar, onDeleteChat, loading = false, fade = false }: Props) {
+  const [menu, setMenu] = useState<{ id: string; trigger: HTMLElement } | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const titleButton = useRef<HTMLButtonElement>(null)
   const refocusTitle = useRef(false)
 
@@ -59,7 +64,7 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
   }
 
   // Enter and Esc hand focus back to the title button; leaving the box by clicking elsewhere does not.
-  function finishRename(id: number, value: string | null) {
+  function finishRename(id: string, value: string | null) {
     setRenamingId(null)
     if (value) store.renameChat(id, value)
     if (refocusTitle.current) {
@@ -69,7 +74,7 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
   }
 
   return (
-    <header className="flex-none flex items-start gap-1 h-[52px] px-2 pt-3.5">
+    <header className={`flex-none flex items-start gap-1 h-[52px] px-2 pt-3.5 ${fade ? NAV_FADE : ''}`}>
       {showToggle && (
         <button
           type="button"
@@ -87,6 +92,11 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
           if (e.key === 'Enter' || e.key === 'Escape') refocusTitle.current = true
         }}
       >
+        {!chat && loading && (
+          <div aria-hidden="true" className="inline-flex h-9 items-center pr-2 pl-3">
+            <div className="h-3.5 w-[min(180px,40vw)] rounded-md bg-app-raised motion-safe:animate-skeleton-pulse motion-reduce:opacity-80" />
+          </div>
+        )}
         {chat &&
           (renaming ? (
             <InlineInput
@@ -108,7 +118,9 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
                 menuOpen ? 'bg-app-hover' : ''
               }`}
             >
-              <span className="min-w-0 truncate">{chat.title}</span>
+              <span className="min-w-0 truncate">
+                {chat.title}
+              </span>
               <Icon name="chevD" size={16} className="text-app-text-dim" />
             </button>
           ))}
@@ -136,7 +148,7 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
       {chat && deleting && (
         <ConfirmDialog
           title="Delete chat?"
-          body={`This will permanently delete \u201C${chat.title}\u201D from this browser.`}
+          body="Are you sure you want to delete this chat?"
           confirmLabel="Delete"
           onCancel={() => setDeletingId(null)}
           onConfirm={() => {
