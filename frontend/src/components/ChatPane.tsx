@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import ChatSkeleton from './ChatSkeleton'
 import Composer from './Composer'
 import EmptyChat from './EmptyChat'
 import MessageList from './MessageList'
@@ -21,21 +22,46 @@ interface Props {
   highlightId: string | null
   /** an answer's "N sources" button was clicked */
   onShowSources: (messageId: string) => void
+  /** true while the open chat's messages are being loaded: shows the skeleton and locks the composer */
+  loading?: boolean
+}
+
+// Fades its content in once, when it first appears. Used when messages replace the loading
+// skeleton, so the swap is smooth. With enabled = false the content is shown at once.
+function FadeIn({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(!enabled)
+  useEffect(() => {
+    if (shown) return
+    const frame = requestAnimationFrame(() => setShown(true))
+    return () => cancelAnimationFrame(frame)
+  }, [shown])
+  return (
+    <div className={`w-full transition-opacity duration-200 ease-out motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`}>
+      {children}
+    </div>
+  )
 }
 
 // Renders the scrolling message area and the composer as two children of the page's
 // positioned panel: the composer is absolutely placed at the bottom of that panel.
-export default function ChatPane({ messages, scope, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources }: Props) {
+export default function ChatPane({ messages, scope, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources, loading = false }: Props) {
   const isDock = useIsDock()
-  const empty = messages.length === 0
+  const empty = messages.length === 0 && !loading
   const centered = empty && isDock
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLDivElement>(null)
   const firstRun = useRef(true)
+  // True only for the render where an opened chat finished loading: its messages fade in.
+  const [prevLoading, setPrevLoading] = useState(loading)
+  const [fadeIn, setFadeIn] = useState(false)
+  if (prevLoading !== loading) {
+    setPrevLoading(loading)
+    setFadeIn(prevLoading && !loading)
+  }
 
   // Keep three measurements in CSS variables:
   //   --cph  composer height, so the last message is never hidden behind it
-  //   --sbw  scrollbar width, so the composer does not cover the scrollbar
+  //   --sbw  scrollbar width, so the composer and the navbar fade do not cover the scrollbar
   //   --ctry how far to lift the composer to sit at the vertical centre of the panel
   useLayoutEffect(() => {
     const ms = scroller.current
@@ -46,7 +72,8 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
       if (!ms || !cp) return
       const atBottom = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 8
       ms.style.setProperty('--cph', `${cp.offsetHeight}px`)
-      cp.style.setProperty('--sbw', `${ms.offsetWidth - ms.clientWidth}px`)
+      // Set on the panel (not the composer) so the navbar, a sibling of this pane, inherits it too.
+      ;(panel ?? cp).style.setProperty('--sbw', `${ms.offsetWidth - ms.clientWidth}px`)
       if (panel) {
         cp.style.setProperty('--ctry', `${Math.max(0, Math.round(panel.clientHeight / 2 - cp.offsetHeight + 8))}px`)
       }
@@ -57,7 +84,10 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
     observer.observe(ms)
     observer.observe(cp)
     if (panel) observer.observe(panel)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      panel?.style.removeProperty('--sbw')
+    }
   }, [])
 
   // Slide the composer between centre and bottom, but only when the chat actually changes
@@ -87,11 +117,21 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
     <>
       <div
         ref={scroller}
-        className={`flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3.5 pb-[calc(16px+var(--cph,0px))] [scrollbar-color:var(--color-app-raised)_transparent] [scrollbar-width:thin] dock:px-8 ${
-          navHidden ? 'pt-15' : 'pt-6'
-        }`}
+        aria-busy={loading}
+        className={`flex min-h-0 flex-1 flex-col overflow-x-hidden px-3.5 pb-[calc(16px+var(--cph,0px))] [scrollbar-color:var(--color-app-raised)_transparent] [scrollbar-width:thin] dock:px-8 ${
+          // While loading, the skeleton sits at the bottom and the top is clipped (like a long chat).
+          loading ? 'justify-end overflow-y-hidden' : 'overflow-y-auto'
+        } ${navHidden ? 'pt-15' : 'pt-6'}`}
       >
-        {empty ? <EmptyChat /> : <MessageList messages={messages} scope={scope} highlightId={highlightId} onShowSources={onShowSources} />}
+        {loading ? (
+          <ChatSkeleton />
+        ) : empty ? (
+          <EmptyChat />
+        ) : (
+          <FadeIn key={chatKey} enabled={fadeIn}>
+            <MessageList messages={messages} scope={scope} highlightId={highlightId} onShowSources={onShowSources} />
+          </FadeIn>
+        )}
       </div>
 
       <div
@@ -107,6 +147,7 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
           onSend={onSend}
           centered={centered}
           focusKey={chatKey}
+          disabled={loading}
         />
       </div>
     </>

@@ -28,6 +28,8 @@ interface Props {
   centered: boolean
   /** changes when the open chat changes; focuses the box on desktop */
   focusKey: string | number
+  /** true while the open chat is loading: the box and the send button are locked */
+  disabled?: boolean
 }
 
 function fit(el: HTMLTextAreaElement) {
@@ -35,7 +37,7 @@ function fit(el: HTMLTextAreaElement) {
   el.style.height = `${Math.min(el.scrollHeight, MAX_PX)}px`
 }
 
-export default function Composer({ busy, model, onModelChange, onSend, centered, focusKey }: Props) {
+export default function Composer({ busy, model, onModelChange, onSend, centered, focusKey, disabled = false }: Props) {
   const box = useRef<HTMLTextAreaElement>(null)
   const [value, setValue] = useState('')
   // Once the text needs a second line the controls drop to their own row, and they stay
@@ -57,14 +59,21 @@ export default function Composer({ busy, model, onModelChange, onSend, centered,
 
   // Focus the box when the person opens another chat (desktop only, so phones do not pop
   // the keyboard). Not on first load, which keeps the page calm like the mockup.
+  // The focus waits until the chat has loaded, because a locked box cannot take focus.
   const firstFocus = useRef(true)
+  const needFocus = useRef(false)
   useEffect(() => {
     if (firstFocus.current) {
       firstFocus.current = false
       return
     }
-    if (isDock) box.current?.focus()
-  }, [focusKey, isDock])
+    needFocus.current = true
+  }, [focusKey])
+  useEffect(() => {
+    if (disabled) return
+    if (needFocus.current && isDock) box.current?.focus()
+    needFocus.current = false
+  }, [focusKey, disabled, isDock])
 
   // Re-fit when the width changes (rotation, sidebar open/close) or the layout switches.
   useLayoutEffect(() => {
@@ -87,7 +96,7 @@ export default function Composer({ busy, model, onModelChange, onSend, centered,
 
   function submit() {
     const text = value.trim()
-    if (!text || busy) return
+    if (!text || busy || disabled) return
     if (over) {
       setNoticeOpen(true)
       return
@@ -134,13 +143,14 @@ export default function Composer({ busy, model, onModelChange, onSend, centered,
       <textarea
         ref={box}
         rows={1}
+        disabled={disabled}
         maxLength={HARD_CAP_CHARS}
         value={value}
         placeholder="Ask about your documents"
         aria-label="Message"
         onChange={onChange}
         onKeyDown={onKeyDown}
-        className={`block h-6 max-h-50 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent py-0.5 font-ui text-sm leading-5 text-app-text outline-none [scrollbar-width:none] placeholder:text-app-muted [&::-webkit-scrollbar]:hidden max-xs:col-span-2 max-xs:row-start-1 ${
+        className={`block h-6 max-h-50 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent py-0.5 font-ui text-sm leading-5 text-app-text outline-none [scrollbar-width:none] placeholder:text-app-muted disabled:cursor-not-allowed [&::-webkit-scrollbar]:hidden max-xs:col-span-2 max-xs:row-start-1 ${
           multi ? 'col-span-2 row-start-1' : 'col-start-1 row-start-1'
         }`}
       />
@@ -154,13 +164,13 @@ export default function Composer({ busy, model, onModelChange, onSend, centered,
           multi ? 'row-start-2' : 'row-start-1'
         }`}
       >
-        <ModelPicker model={model} onChange={onModelChange} opensDown={centered} />
+        <ModelPicker model={model} onChange={onModelChange} opensDown={centered} disabled={disabled} />
         <button
           type="button"
           aria-label="Send"
-          disabled={busy || over}
+          disabled={busy || over || disabled}
           onClick={submit}
-          className={`inline-flex size-7.5 cursor-pointer items-center justify-center rounded-full bg-app-primary text-app-bg hover:bg-app-primary-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text ${over ? 'disabled:cursor-not-allowed' : 'disabled:cursor-progress'} disabled:opacity-40 disabled:hover:bg-app-primary`}
+          className={`inline-flex size-7.5 cursor-pointer items-center justify-center rounded-full bg-app-primary text-app-bg hover:bg-app-primary-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text ${over || disabled ? 'disabled:cursor-not-allowed' : 'disabled:cursor-progress'} disabled:opacity-40 disabled:hover:bg-app-primary`}
         >
           <Icon name="up" />
         </button>

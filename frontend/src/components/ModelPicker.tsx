@@ -13,11 +13,14 @@ interface Props {
   onChange: (model: ModelId) => void
   /** true while the composer is centred on the page: the list opens below instead of above */
   opensDown: boolean
+  /** true while the open chat is loading: the button is locked and the list closes */
+  disabled?: boolean
 }
 
 // Visual only for now: the choice is not sent to the backend (the server reads ACCESS_MODEL).
-export default function ModelPicker({ model, onChange, opensDown }: Props) {
-  const [open, setOpen] = useState(false)
+export default function ModelPicker({ model, onChange, opensDown, disabled = false }: Props) {
+  const [wanted, setOpen] = useState(false)
+  const open = wanted && !disabled
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -59,8 +62,9 @@ export default function ModelPicker({ model, onChange, opensDown }: Props) {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-label text-app-text-dim hover:bg-app-hover focus-visible:bg-app-hover focus-visible:outline-none"
+        className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-label text-app-text-dim hover:bg-app-hover focus-visible:bg-app-hover focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
       >
         <span>
           Model <b className="font-normal">{model}</b>
