@@ -8,6 +8,11 @@ export const VIEW_PATHS: Record<View, string> = {
   audit: '/audit',
 }
 
+// A saved chat has its own address: /chat/<id>. A new chat that is not saved yet stays at "/".
+// Chat shows it through the same page as VIEW_PATHS.chat (see ChatRoute in App.tsx).
+export const CHAT_ROUTE = '/chat/:id'
+export const chatPath = (id: string) => `/chat/${id}`
+
 // The sign-in page is not a Chat view, so it has its own constant.
 export const LOGIN_PATH = '/login'
 

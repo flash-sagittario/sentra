@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { roleFrom } from './lib/role'
-import { LOGIN_PATH, safeNext, VIEW_PATHS } from './lib/routes'
+import { CHAT_ROUTE, LOGIN_PATH, safeNext, VIEW_PATHS } from './lib/routes'
 import { supabase } from './lib/supabase'
 import Chat from './pages/Chat'
 import Forbidden from './pages/Forbidden'
@@ -22,7 +22,9 @@ function ChatRoute({ session, view, adminOnly = false }: { session: Session; vie
   // Dev only: /?view=test shows the query test page, as before.
   if (import.meta.env.DEV && view === 'chat' && params.get('view') === 'test') return <QueryTest />
 
-  return <Chat session={session} view={view} />
+  // key: if another tab signs in as a different person, Chat starts again instead of keeping the
+  // first person's chats on screen.
+  return <Chat key={session.user.id} session={session} view={view} />
 }
 
 // Signed out: every URL except /login goes to /login. The page the user typed travels in ?next=, so after
@@ -77,6 +79,7 @@ function App() {
     <Routes>
       <Route path={LOGIN_PATH} element={<LoginRedirect />} />
       <Route path={VIEW_PATHS.chat} element={<ChatRoute session={session} view="chat" />} />
+      <Route path={CHAT_ROUTE} element={<ChatRoute session={session} view="chat" />} />
       <Route path={VIEW_PATHS.all} element={<ChatRoute session={session} view="all" />} />
       <Route path={VIEW_PATHS.upload} element={<ChatRoute session={session} view="upload" adminOnly />} />
       <Route path={VIEW_PATHS.audit} element={<ChatRoute session={session} view="audit" adminOnly />} />
