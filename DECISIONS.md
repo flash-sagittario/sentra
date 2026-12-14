@@ -16,6 +16,7 @@
 - 2000 characters stays under that limit even for symbol-heavy or non-English text, and is far more than a normal document question needs. Longer text also makes retrieval worse, so a higher limit would give no benefit.
 - The limit is enforced in the backend, so it still holds if the frontend is bypassed. The check runs before the embedding call, so a rejected question uses no Gemini quota.
 - The composer used to cut pasted text at 1000 characters with no message. It now keeps the text and tells the person to shorten it.
+- The saved chat history repeats the same limit as a database check on `messages.question`, so the frontend, the backend and the database stay in step.
 
 ---
 
@@ -74,6 +75,39 @@ The original prompt instruction refused whenever context did not "clearly" conta
 
 ---
 
+## Chat History Decisions
+
+Chat history is stored in three Supabase tables (`chat_groups`, `chats`, `messages`), created by `backend/sql/chat_history.sql`. It replaced the sample messages that the sidebar used to show. The decisions below explain how it is stored and who can see it.
+
+### Chat history is private to its owner, including from Admin
+Every row carries a `user_id`, and Row-Level Security lets only that person read or change it. Admin has no exception: an Admin sees their own chats and nobody else's. The access matrix above controls which **documents** a role can retrieve. It does not control chat history, because a question and its answer can reveal what a person is working on, and an HR or Legal question may be sensitive even when the documents behind it are not.
+
+The same rule is applied to all three tables. A chat can only be placed in a group the same person owns, and a message can only be added to a chat the same person owns, so a crafted request cannot attach data to someone else's chat.
+
+### The service key is never used for chat history
+Chat history is read and written from the browser with the signed-in person's own login token and the publishable key. The backend's secret key bypasses RLS, so using it here would make the owner-only rule depend on application code being correct. Using the person's own token means the database enforces the rule, in the same way Model C enforces document access. This holds whichever access model (A, B or C) is active: `ACCESS_MODEL` changes document retrieval only.
+
+### The role saved with each message is stamped by the database
+Each message stores the role the person had when they asked. The value is filled in by the database from the `app_metadata` claim in the login token, and the app never sends it. A browser therefore cannot forge a role in a saved message. On an edit, the database stamps the role again and sets `edited_at`. The role is a record only: it is not used to decide who can read a message. Because the column is required, a user without a role in `app_metadata` cannot save messages (see [SETUP.md](./SETUP.md)).
+
+### Only the minimum is saved: no chunk content
+A message stores the question, the answer text, the source filenames, the model (A, B or C) and the role. Chunk content is not saved. This keeps restricted document text out of a second table and keeps stored data small. It is also why the "Chunk content stays in the /query response" decision above is unaffected: the evaluation metrics still read the live response, not chat history. Saving a message only after its answer has arrived means `answer` is never empty.
+
+### Hard delete, no soft delete
+Deleting a chat permanently removes the chat and all of its messages (`on delete cascade`). There is no trash, archive or undo. Deleting a group only ungroups its chats, which move to "Uncategorized"; the chats themselves are kept. A pinned chat keeps its group, so unpinning returns it to the old group.
+
+Deleting a user from Supabase Auth also deletes all of their chat history (`on delete cascade` on `user_id`).
+
+### Search runs as the caller and matches text literally
+The All chats page uses the `list_chats` function. It runs with the caller's own rights (no `SECURITY DEFINER`), so the RLS policies apply inside the search and a person can only ever find their own chats. It matches the chat title, a question or an answer with `strpos()` instead of `ILIKE`, so `%` and `_` typed by the person are searched literally, and the `**` marks that underline keywords in answers are ignored.
+
+Paging uses a keyset (the `updated_at` and `id` of the last row received) instead of an offset. A chat that moves to the top between two page loads then cannot cause duplicated or skipped rows. Page size is capped at 100 in the function.
+
+### Narrow privileges on messages
+The browser role can insert, read and delete messages, but can update only `question`, `answer`, `sources`, `model`, `answered_at` and `edited_at`. The `id`, `chat_id`, `user_id` and `asked_at` can never be changed, and `role` can only be set by the database trigger. The `anon` role has no access to any chat table. Group names are unique per person, ignoring capitals and outer spaces, and the app shows database error code `23505` as "A group with that name already exists."
+
+---
+
 ## Known Limitations
 
 - Small corpus size (30 documents) means per-document length variance has a measurable effect on per-domain chunk counts and, in turn, on cross-role Retrieval Precision comparisons. See the "Retrieval Precision" decision above.
@@ -86,6 +120,10 @@ The original prompt instruction refused whenever context did not "clearly" conta
 - The prompt does not allow tables in the answer bubble. 
 - Exact codes (for example a document ID) search poorly.
 - The question length is limited (2000 characters)
+- Deleted chats cannot be recovered as deletion is tied to hard delete.
+- "Admin cannot read other people's chats" describes the application. Anyone with access to the Supabase dashboard or the secret key can still read the tables, because that access bypasses RLS. Chat text is not encrypted per user.
+- A saved answer is a snapshot. If a person's role is later lowered, their old chats still contain answers that were generated under the earlier role. Chat history is owner-only, so this does not expose anything to other people, but it is not re-checked against the current role.
+- Chat search compares text directly without an index. This is fine at the current scale but will slow down as stored chats grow.
 
 ---
 
@@ -94,6 +132,8 @@ The original prompt instruction refused whenever context did not "clearly" conta
 - Count chunk size in tokens instead of characters. This needs a re-ingest and a rerun of the access-control tests.
 - Detect "no content" more reliably, for example with a reranker or a structured found/not-found flag from the model. A score cutoff is worth revisiting only if the corpus grows or covers several domains.
 - Field or chunk-level encryption tied to role.
+- Soft delete (with a purge job) or a "recently deleted" view for chat history.
+- A full-text search index on chat history if search becomes slow.
 
 ---
 

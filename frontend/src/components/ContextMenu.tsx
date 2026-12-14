@@ -7,7 +7,7 @@ import { UNCATEGORIZED_ID } from '../lib/chatStore'
 import type { ChatGroup, ChatSummary } from '../types/chat'
 
 export type MenuTarget =
-  | { kind: 'chat'; id: number; trigger: HTMLElement }
+  | { kind: 'chat'; id: string; trigger: HTMLElement }
   | { kind: 'group'; id: string; trigger: HTMLElement }
 
 interface Props {
@@ -15,11 +15,11 @@ interface Props {
   chats: ChatSummary[]
   groups: ChatGroup[]
   onClose: (restoreFocus: boolean) => void
-  onTogglePin: (id: number) => void
-  onStartRename: (id: number) => void
-  onMove: (id: number, groupId: string) => void
-  onMoveToNewGroup: (id: number, name: string) => void
-  onAskDeleteChat: (id: number) => void
+  onTogglePin: (id: string) => void
+  onStartRename: (id: string) => void
+  onMove: (id: string, groupId: string) => void
+  onMoveToNewGroup: (id: string, name: string) => void
+  onAskDeleteChat: (id: string) => void
   onStartRenameGroup: (id: string) => void
   onNewGroup: () => void
   onAskDeleteGroup: (id: string) => void

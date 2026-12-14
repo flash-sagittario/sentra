@@ -218,7 +218,7 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
   }
 
   let bar: ReactNode = null
-  let body: ReactNode = null
+  let body: ReactNode
 
   if (!hasRefs) {
     body = (
@@ -397,12 +397,12 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
         tabIndex={-1}
         inert={!open}
         onKeyDown={onKeyDown}
-        className={`absolute inset-y-0 right-0 z-30 flex w-full overflow-hidden border-l border-app-border bg-app-card outline-none transition-[translate] duration-300 ease-lift motion-reduce:duration-0 xs:w-80 xs:max-w-[86%] dock:relative dock:z-auto dock:flex-none dock:border-l-0 dock:transition-[width] ${
+        className={`absolute inset-y-0 right-0 z-30 flex w-full overflow-hidden border-l border-app-edge bg-app-card outline-none transition-[translate] duration-300 ease-lift motion-reduce:duration-0 xs:w-80 xs:max-w-[86%] dock:relative dock:z-auto dock:flex-none dock:border-l-0 dock:transition-[width] ${
           open ? 'translate-x-0 dock:w-80' : 'translate-x-full dock:w-0 dock:translate-x-0'
         }`}
       >
         <div
-          className={`flex min-w-0 flex-1 flex-col dock:w-80 dock:flex-none dock:border-l dock:border-app-border dock:transition-opacity motion-reduce:duration-0 motion-reduce:delay-0 ${
+          className={`flex min-w-0 flex-1 flex-col dock:w-80 dock:flex-none dock:border-l dock:border-app-edge dock:transition-opacity motion-reduce:duration-0 motion-reduce:delay-0 ${
             open ? 'dock:opacity-100 dock:delay-75 dock:duration-250' : 'dock:opacity-0 dock:duration-150'
           }`}
         >

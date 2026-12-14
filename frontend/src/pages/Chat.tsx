@@ -1,39 +1,39 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { useNavigate, useParams } from 'react-router'
+import AllChats from '../components/AllChats'
 import ChatNavbar from '../components/ChatNavbar'
 import ChatPane from '../components/ChatPane'
+import Icon from '../components/Icon'
 import Sidebar from '../components/Sidebar'
 import SourcesPanel from '../components/SourcesPanel'
 import useIsDock, { useIsWide } from '../hooks/useIsDock'
 import usePageTitle from '../hooks/usePageTitle'
-import { useChatStore } from '../lib/chatStore'
-import { askQuery, QueryRejectedError, REQUEST_FAILED_REPLY, splitAnswer } from '../lib/queryApi'
+import { newId, useChatStore } from '../lib/chatStore'
+import { clockTimeOf } from '../lib/dates'
+import { askQuery, QueryRejectedError, REQUEST_FAILED_REPLY, splitAnswer, type QueryResult } from '../lib/queryApi'
+import { roleFrom } from '../lib/role'
+import { chatPath, VIEW_PATHS } from '../lib/routes'
 import { sourceRefsFrom } from '../lib/sources'
 import { supabase } from '../lib/supabase'
-import { clockTime, HATCH } from '../lib/ui'
-import type { AppRole, ModelId, View } from '../types/chat'
-
-const ROLES: AppRole[] = ['admin', 'hr', 'legal', 'employee']
+import { HATCH, THIN_SCROLLBAR } from '../lib/ui'
+import type { ModelId, View } from '../types/chat'
+import NotFound from './NotFound'
 
 const PAGE_NAMES: Record<Exclude<View, 'chat'>, string> = { upload: 'Upload', audit: 'Audit log', all: 'All chats' }
 
-const TITLE_LENGTH = 30
+const TITLE_LENGTH = 80 // must match the check on chats.title in backend/sql/chat_history.sql; the sidebar and navbar cut the text visually and the tooltip shows it all
 
 // How long the outline stays on a question and its answer after a jump (the mockup's 1.7s).
 const HIGHLIGHT_MS = 1700
 // On narrow screens the panel covers the chat, so the chat scrolls only after the panel has slid away.
 const PANEL_SLIDE_MS = 220
 
-// New chats are named after their first question: 30 characters, then "..." if it was longer.
+// New chats are named after their first question. The full text is kept (up to TITLE_LENGTH) so the
+// tooltip can show it; the "..." you see in the sidebar and navbar comes from CSS, not from the data.
 function titleFrom(question: string) {
   const flat = question.replace(/\s+/g, ' ').trim()
-  return flat.length > TITLE_LENGTH ? `${flat.slice(0, TITLE_LENGTH)}...` : flat
-}
-
-// Same source the backend trusts: app_metadata.role. Unknown values get the least access.
-function roleFrom(session: Session): AppRole {
-  const role = session.user.app_metadata?.role
-  return ROLES.includes(role) ? (role as AppRole) : 'employee'
+  return flat.length > TITLE_LENGTH ? `${flat.slice(0, TITLE_LENGTH - 1)}\u2026` : flat
 }
 
 function Placeholder({ title, note, large = false }: { title: string; note: string; large?: boolean }) {
@@ -45,15 +45,106 @@ function Placeholder({ title, note, large = false }: { title: string; note: stri
   )
 }
 
-export default function Chat({ session }: { session: Session }) {
+const NOTICE_MS = 4000 // how long a notice stays before it fades away
+const NOTICE_FADE_MS = 200 // length of the fade in and out
+
+// A short message that slides in at the top of the page, lines up with the composer's width, and
+// goes away by itself. It floats over the page, so the chat below never jumps when it appears or leaves.
+// Give it a new key for every notice (see noticeKey in the store) so the timer starts again.
+function Notice({ text, navHidden, onClear }: { text: string; navHidden: boolean; onClear: () => void }) {
+  const [shown, setShown] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const clearTimer = useRef<number | undefined>(undefined)
+
+  const dismiss = useCallback(() => {
+    setLeaving(true)
+    if (clearTimer.current === undefined) clearTimer.current = window.setTimeout(onClear, NOTICE_FADE_MS)
+  }, [onClear])
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true))
+    const timer = window.setTimeout(dismiss, NOTICE_MS)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      // A notice that is replaced must not clear the one that replaces it.
+      window.clearTimeout(clearTimer.current)
+      clearTimer.current = undefined
+    }
+  }, [dismiss])
+
+  const visible = shown && !leaving
+
+  return (
+    <div className={`pointer-events-none absolute right-[var(--sbw,0px)] left-0 z-16 ${navHidden ? 'top-3' : 'top-14'}`}>
+      <div className="mx-auto w-full max-w-197 px-3.5 dock:max-w-206 dock:px-8">
+        <div
+          role="alert"
+          className={`pointer-events-auto flex items-center gap-2 rounded-xl border border-app-border-strong bg-app-raised py-2 pr-2 pl-3.5 text-label text-app-text shadow-popup transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none ${
+            visible ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0'
+          }`}
+        >
+          <p className="m-0 min-w-0 flex-1 py-1">{text}</p>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={dismiss}
+            className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-lg text-app-text-dim hover:bg-app-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// A short message above the chat for a failed load, with a Try again button. It stays until the load works.
+function Banner({ text, actionLabel, onAction, onDismiss }: { text: string; actionLabel?: string; onAction?: () => void; onDismiss?: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="relative z-2 mx-3.5 mb-2 flex flex-none items-center gap-2 rounded-xl border border-app-border-strong bg-app-raised py-2 pr-2 pl-3.5 text-label text-app-text shadow-popup dock:mx-8"
+    >
+      <p className="m-0 min-w-0 flex-1 py-1">{text}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="h-8 flex-none cursor-pointer rounded-lg px-3 font-semibold hover:bg-app-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+        >
+          {actionLabel}
+        </button>
+      )}
+      {onDismiss && (
+        <button
+          type="button"
+          aria-label="Dismiss"
+          onClick={onDismiss}
+          className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-lg text-app-text-dim hover:bg-app-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+        >
+          <Icon name="x" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+// view comes from the URL (see App.tsx), so each page has its own address and the browser back button works.
+// A saved chat is at /chat/<id>; the id is read here with useParams.
+export default function Chat({ session, view }: { session: Session; view: View }) {
   const role = roleFrom(session)
+  const goTo = useNavigate()
+  const { id: urlId } = useParams()
   const store = useChatStore()
   const isDock = useIsDock()
   const isWide = useIsWide()
   const [open, setOpen] = useState(isDock)
   const [prevDock, setPrevDock] = useState(isDock)
-  const [view, setView] = useState<View>('chat')
-  const [activeChatId, setActiveChatId] = useState<number | null>(null)
+  // A new chat is not saved until its first answer arrived, so it has no address yet: it stays at "/"
+  // and is remembered here. Once saved, the address /chat/<id> takes over.
+  const [draftId, setDraftId] = useState<string | null>(null)
+  const draftRef = useRef<string | null>(null)
   const [model, setModel] = useState<ModelId>('C')
   const [docsOpen, setDocsOpen] = useState(false)
   const [reveal, setReveal] = useState<{ messageId: string } | null>(null)
@@ -62,14 +153,19 @@ export default function Chat({ session }: { session: Session }) {
   const jumpTimer = useRef<number | undefined>(undefined)
   const docsButton = useRef<HTMLButtonElement>(null)
 
+  // The open chat: the one in the address, or the new chat that is not saved yet.
+  const activeChatId = view === 'chat' ? (urlId ?? draftId) : null
+  // 'ready' unless the address names a chat whose messages are loading, failed to load, or do not exist.
+  const chatState = view === 'chat' && urlId ? store.loadStateOf(urlId) : 'ready'
+
   // Tab title follows the page: the chat's own title, "New chat", or the admin page name.
-  const activeChat = view === 'chat' && activeChatId !== null ? store.chats.find((c) => c.id === activeChatId) : undefined
+  const activeChat = activeChatId !== null ? store.chats.find((c) => c.id === activeChatId) : undefined
   const pageName = view === 'chat' ? (activeChat?.title ?? 'New chat') : PAGE_NAMES[view]
   usePageTitle(`${pageName} | Sentra`)
 
   // Like the mockup: on wide screens the navbar is hidden while the sidebar is open and no chat
   // is open, because the sidebar already shows the logo and New chat there.
-  const navHidden = isDock && open && !activeChat
+  const navHidden = isDock && open && activeChatId === null
 
   // The references panel belongs to the open chat, so it only shows while a chat is open.
   const showDocs = docsOpen && activeChat !== undefined
@@ -103,6 +199,20 @@ export default function Chat({ session }: { session: Session }) {
     [],
   )
 
+  // Opening /chat/<id> loads that chat's messages (and shows the 404 page if it is not the person's).
+  const { openChat } = store
+  useEffect(() => {
+    if (view === 'chat' && urlId) void openChat(urlId)
+  }, [view, urlId, openChat])
+
+  // A saved new chat moved to /chat/<id>: the address now shows it, so the draft is no longer needed.
+  useEffect(() => {
+    if (urlId !== undefined && draftRef.current === urlId) {
+      draftRef.current = null
+      setDraftId(null)
+    }
+  }, [urlId])
+
   const messages = activeChatId !== null ? (store.messages[activeChatId] ?? []) : []
   const busy = messages.some((m) => m.answer === null)
 
@@ -110,22 +220,58 @@ export default function Chat({ session }: { session: Session }) {
   // questions it helped answer.
   const sourceRefs = sourceRefsFrom(messages)
 
-  // Sends the question to /query (the same call QueryTest made) and fills in the answer when
-  // it arrives. The model chosen in the picker is only shown for now: the backend still reads
-  // ACCESS_MODEL from its env file.
-  async function send(question: string) {
-    const chatId = activeChatId ?? store.createChat(titleFrom(question))
-    if (activeChatId === null) setActiveChatId(chatId)
-    const id = `m-${Date.now()}`
-    store.addMessage(chatId, { id, question, askedAt: clockTime(), answer: null, sources: [], model })
-    try {
-      const result = await askQuery(question)
-      const { text, sources } = splitAnswer(result.answer)
-      store.updateMessage(chatId, id, { answer: text, sources, answeredAt: clockTime() })
-    } catch (err) {
-      const answer = err instanceof QueryRejectedError ? err.message : REQUEST_FAILED_REPLY
-      store.updateMessage(chatId, id, { answer, sources: [], answeredAt: clockTime(), failed: true })
+  function changeDraft(id: string | null) {
+    draftRef.current = id
+    setDraftId(id)
+  }
+
+  // Leaving the new chat (for another chat or page): a draft that never got a saved answer goes away.
+  function leaveDraft(next: string | null) {
+    const current = draftRef.current
+    if (current !== null && current !== next && store.dropUnsaved(current)) changeDraft(null)
+  }
+
+  // Saves an answered message. The first saved answer of a new chat gives the chat its address.
+  async function saveAndSettle(chatId: string, messageId: string) {
+    const wasDraft = store.isDraft(chatId)
+    const saved = await store.saveMessage(chatId, messageId)
+    if (!saved || !wasDraft || draftRef.current !== chatId) return
+    // Only when the person is still looking at the new chat, not if they went to another page meanwhile.
+    if (window.location.pathname === VIEW_PATHS.chat) {
+    goTo(chatPath(chatId), { replace: true })
+  } else {
+    changeDraft(null)
 }
+  }
+
+  // Sends the question to /query (the same call QueryTest made) and fills in the answer when
+  // it arrives. A new chat appears on screen at once and is saved together with its first answer.
+  // The model chosen in the picker is only shown for now: the backend still reads ACCESS_MODEL
+  // from its env file.
+  async function send(question: string) {
+    let chatId = activeChatId
+    if (chatId === null) {
+      chatId = store.createChat(titleFrom(question))
+      changeDraft(chatId)
+    }
+    const id = newId()
+    const askedAtMs = Date.now()
+    store.addMessage(chatId, { id, question, askedAt: clockTimeOf(askedAtMs), askedAtMs, answer: null, sources: [], model })
+    let result: QueryResult
+    try {
+      result = await askQuery(question)
+    } catch (err) {
+      const answeredAtMs = Date.now()
+      const answer = err instanceof QueryRejectedError ? err.message : REQUEST_FAILED_REPLY
+      store.updateMessage(chatId, id, { answer, sources: [], answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: true })
+      // A failed answer is never saved. A new chat whose first question failed goes away once the person leaves it.
+      if (draftRef.current !== chatId) store.dropUnsaved(chatId)
+      return
+    }
+    const { text, sources } = splitAnswer(result.answer)
+    const answeredAtMs = Date.now()
+    store.updateMessage(chatId, id, { answer: text, sources, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs })
+    await saveAndSettle(chatId, id)
   }
 
   const closeDrawer = () => {
@@ -174,31 +320,50 @@ export default function Chat({ session }: { session: Session }) {
 
   function newChat() {
     setDocsOpen(false)
-    setView('chat')
-    setActiveChatId(null)
+    leaveDraft(null)
+    changeDraft(null)
+    if (view !== 'chat' || urlId) goTo(VIEW_PATHS.chat)
     closeDrawer()
   }
 
-  function selectChat(id: number) {
+  function selectChat(id: string) {
     if (id !== activeChatId) setDocsOpen(false)
-    setView('chat')
-    setActiveChatId(id)
+    leaveDraft(id)
+    if (store.isDraft(id)) {
+      // Not saved yet, so it has no address of its own: it stays at "/".
+      changeDraft(id)
+      if (view !== 'chat' || urlId) goTo(VIEW_PATHS.chat)
+    } else {
+      goTo(chatPath(id))
+    }
     closeDrawer()
   }
 
   function navigate(next: 'upload' | 'audit' | 'all') {
     setDocsOpen(false)
-    setView(next)
+    leaveDraft(null)
+    goTo(VIEW_PATHS[next])
     closeDrawer()
   }
 
-  function deleteChat(id: number) {
+  function deleteChat(id: string) {
     store.deleteChat(id)
     if (activeChatId === id) {
-      setActiveChatId(null)
+      if (draftRef.current === id) changeDraft(null)
+      if (urlId === id) goTo(VIEW_PATHS.chat, { replace: true })
       setDocsOpen(false)
     }
   }
+
+  // Select mode on the All chats page deletes several chats at once.
+  function deleteChats(ids: string[]) {
+    store.deleteChats(ids)
+    if (draftRef.current !== null && ids.includes(draftRef.current)) changeDraft(null)
+  }
+
+  // The address names a chat that does not exist or is not the person's: the 404 page, the same
+  // answer for both, so a link never confirms that someone else's chat exists.
+  if (chatState === 'missing') return <NotFound />
 
   return (
     <div className="h-full box-border pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-app-bg text-app-text font-ui text-sm antialiased scheme-dark">
@@ -215,6 +380,7 @@ export default function Chat({ session }: { session: Session }) {
           onSelectChat={selectChat}
           onNavigate={navigate}
           onDeleteChat={deleteChat}
+          loading={store.status === 'loading'}
           onSignOut={() => {
             void supabase.auth.signOut()
           }}
@@ -234,9 +400,26 @@ export default function Chat({ session }: { session: Session }) {
             store={store}
             onOpenSidebar={openSidebar}
             onDeleteChat={deleteChat}
+            loading={chatState === 'loading'}
+            fade={view === 'chat' && chatState !== 'error'}
           />
 
-          {view === 'chat' && (
+          {store.status === 'error' && <Banner text="Could not load your chats." actionLabel="Try again" onAction={store.retryLoad} />}
+          {store.notice && <Notice key={store.noticeKey} text={store.notice} navHidden={navHidden} onClear={store.clearNotice} />}
+
+          {view === 'chat' && chatState === 'error' && urlId && (
+            <main className={`flex-1 min-h-0 overflow-y-auto ${THIN_SCROLLBAR} px-3.5 pb-6 dock:px-8 ${navHidden ? 'pt-15' : 'pt-6'}`}>
+              <Placeholder title="Could not load this chat" note="Check your connection, then try again." />
+              <button
+                type="button"
+                onClick={() => void store.openChat(urlId)}
+                className="mt-4 h-10 cursor-pointer rounded-full border border-app-border px-4 text-label font-semibold hover:bg-app-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+              >
+                Try again
+              </button>
+            </main>
+          )}
+          {view === 'chat' && chatState !== 'error' && (
             <ChatPane
               messages={messages}
               scope={role}
@@ -248,13 +431,14 @@ export default function Chat({ session }: { session: Session }) {
               navHidden={navHidden}
               highlightId={highlightId}
               onShowSources={showSourcesFor}
+              loading={chatState === 'loading'}
             />
           )}
           {view !== 'chat' && (
-            <main className={`flex-1 min-h-0 overflow-y-auto px-3.5 pb-6 dock:px-8 ${navHidden ? 'pt-15' : 'pt-6'}`}>
+            <main className={`flex-1 min-h-0 overflow-y-auto ${THIN_SCROLLBAR} px-3.5 pb-6 dock:px-8 ${view === 'all' ? '' : navHidden ? 'pt-15' : 'pt-6'}`}>
               {view === 'upload' && <Placeholder title="Upload documents" note="Built in a later step. Visible to Admin only." />}
               {view === 'audit' && <Placeholder title="Audit log" note="Built in a later step. Visible to Admin only." />}
-              {view === 'all' && <Placeholder large title="All chats" note="Built after the storage decision." />}
+              {view === 'all' && <AllChats navHidden={navHidden} store={store} onOpenChat={selectChat} onDeleteChat={deleteChat} onDeleteChats={deleteChats} />}
             </main>
           )}
         </div>
