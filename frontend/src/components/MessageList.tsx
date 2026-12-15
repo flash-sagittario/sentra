@@ -9,9 +9,11 @@ interface Props {
   /** the question and answer to outline for a moment after a jump from the references panel */
   highlightId: string | null
   onShowSources: (messageId: string) => void
+  /** a failed answer's Retry button was pressed */
+  onRetry: (messageId: string) => void
 }
 
-export default function MessageList({ messages, scope, highlightId, onShowSources }: Props) {
+export default function MessageList({ messages, scope, highlightId, onShowSources, onRetry }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-190 flex-col gap-3.5">
       <div className="self-center rounded-lg bg-app-hover px-3 py-1 font-mono text-xs text-app-text-dim">Today</div>
@@ -20,7 +22,7 @@ export default function MessageList({ messages, scope, highlightId, onShowSource
           <div id={`question-${m.id}`} className="scroll-mt-3">
             <UserBubble text={m.question} time={m.askedAt} />
           </div>
-          <AnswerBubble message={m} scope={scope} highlighted={m.id === highlightId} onShowSources={onShowSources} />
+          <AnswerBubble message={m} scope={scope} highlighted={m.id === highlightId} onShowSources={onShowSources} onRetry={onRetry} />
         </Fragment>
       ))}
     </div>

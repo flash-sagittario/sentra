@@ -22,6 +22,8 @@ interface Props {
   highlightId: string | null
   /** an answer's "N sources" button was clicked */
   onShowSources: (messageId: string) => void
+  /** a failed answer's Retry button was pressed */
+  onRetry: (messageId: string) => void
   /** true while the open chat's messages are being loaded: shows the skeleton and locks the composer */
   loading?: boolean
 }
@@ -44,7 +46,7 @@ function FadeIn({ enabled, children }: { enabled: boolean; children: ReactNode }
 
 // Renders the scrolling message area and the composer as two children of the page's
 // positioned panel: the composer is absolutely placed at the bottom of that panel.
-export default function ChatPane({ messages, scope, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources, loading = false }: Props) {
+export default function ChatPane({ messages, scope, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources, onRetry, loading = false }: Props) {
   const isDock = useIsDock()
   const empty = messages.length === 0 && !loading
   const centered = empty && isDock
@@ -129,7 +131,7 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
           <EmptyChat />
         ) : (
           <FadeIn key={chatKey} enabled={fadeIn}>
-            <MessageList messages={messages} scope={scope} highlightId={highlightId} onShowSources={onShowSources} />
+            <MessageList messages={messages} scope={scope} highlightId={highlightId} onShowSources={onShowSources} onRetry={onRetry} />
           </FadeIn>
         )}
       </div>

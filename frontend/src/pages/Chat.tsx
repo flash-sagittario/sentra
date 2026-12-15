@@ -11,7 +11,7 @@ import useIsDock, { useIsWide } from '../hooks/useIsDock'
 import usePageTitle from '../hooks/usePageTitle'
 import { newId, useChatStore } from '../lib/chatStore'
 import { clockTimeOf } from '../lib/dates'
-import { askQuery, QueryRejectedError, REQUEST_FAILED_REPLY, splitAnswer, type QueryResult } from '../lib/queryApi'
+import { askQuery, failureOf, splitAnswer, type QueryResult } from '../lib/queryApi'
 import { roleFrom } from '../lib/role'
 import { chatPath, VIEW_PATHS } from '../lib/routes'
 import { sourceRefsFrom } from '../lib/sources'
@@ -21,6 +21,16 @@ import type { ModelId, View } from '../types/chat'
 import NotFound from './NotFound'
 
 const PAGE_NAMES: Record<Exclude<View, 'chat'>, string> = { upload: 'Upload', audit: 'Audit log', all: 'All chats' }
+
+// The current time in milliseconds. It lives out here because the lint rule for pure components
+// flags Date.now() written inside the component, even in an event handler such as send.
+const nowMs = () => Date.now()
+
+// A failed question keeps the loading dots up at least this long (milliseconds), for the first send
+// and for Retry. Without it a server that is down fails in a few milliseconds and the bubble and
+// Send button only flicker. A successful answer is never held back.
+const FAIL_MIN_MS = 500
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
 const TITLE_LENGTH = 80 // must match the check on chats.title in backend/sql/chat_history.sql; the sidebar and navbar cut the text visually and the tooltip shows it all
 
@@ -145,6 +155,8 @@ export default function Chat({ session, view }: { session: Session; view: View }
   // and is remembered here. Once saved, the address /chat/<id> takes over.
   const [draftId, setDraftId] = useState<string | null>(null)
   const draftRef = useRef<string | null>(null)
+  // Messages whose Retry is running, so a double tap cannot send the question twice.
+  const retrying = useRef(new Set<string>())
   const [model, setModel] = useState<ModelId>('C')
   const [docsOpen, setDocsOpen] = useState(false)
   const [reveal, setReveal] = useState<{ messageId: string } | null>(null)
@@ -255,23 +267,47 @@ export default function Chat({ session, view }: { session: Session; view: View }
       changeDraft(chatId)
     }
     const id = newId()
-    const askedAtMs = Date.now()
+    const askedAtMs = nowMs()
     store.addMessage(chatId, { id, question, askedAt: clockTimeOf(askedAtMs), askedAtMs, answer: null, sources: [], model })
+    await ask(chatId, id, question)
+  }
+
+  // Asks the backend and fills in the answer of a message that is already on screen. The first send
+  // and Retry both use it, so they behave the same way.
+  async function ask(chatId: string, id: string, question: string) {
+    const startedAt = nowMs()
     let result: QueryResult
     try {
       result = await askQuery(question)
     } catch (err) {
-      const answeredAtMs = Date.now()
-      const answer = err instanceof QueryRejectedError ? err.message : REQUEST_FAILED_REPLY
-      store.updateMessage(chatId, id, { answer, sources: [], answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: true })
+      // A quick failure still keeps the loading dots up for FAIL_MIN_MS, so the error does not pop in.
+      const remaining = FAIL_MIN_MS - (nowMs() - startedAt)
+      if (remaining > 0) await wait(remaining)
+      const answeredAtMs = nowMs()
+      const { answer, retryable } = failureOf(err)
+      store.updateMessage(chatId, id, { answer, sources: [], answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: true, retryable })
       // A failed answer is never saved. A new chat whose first question failed goes away once the person leaves it.
       if (draftRef.current !== chatId) store.dropUnsaved(chatId)
       return
     }
     const { text, sources } = splitAnswer(result.answer)
-    const answeredAtMs = Date.now()
-    store.updateMessage(chatId, id, { answer: text, sources, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs })
+    const answeredAtMs = nowMs()
+    store.updateMessage(chatId, id, { answer: text, sources, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: false, retryable: false })
     await saveAndSettle(chatId, id)
+  }
+
+  // Retry on a failed answer: the same bubble goes back to the loading dots and the same question is
+  // sent once more. One press sends one request; nothing is retried automatically.
+  async function retry(messageId: string) {
+    const message = messages.find((m) => m.id === messageId)
+    if (activeChatId === null || !message?.failed || !message.retryable || retrying.current.has(messageId)) return
+    retrying.current.add(messageId)
+    store.updateMessage(activeChatId, messageId, { answer: null, sources: [], failed: false, retryable: false })
+    try {
+      await ask(activeChatId, messageId, message.question)
+    } finally {
+      retrying.current.delete(messageId)
+    }
   }
 
   const closeDrawer = () => {
@@ -431,6 +467,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
               navHidden={navHidden}
               highlightId={highlightId}
               onShowSources={showSourcesFor}
+              onRetry={retry}
               loading={chatState === 'loading'}
             />
           )}

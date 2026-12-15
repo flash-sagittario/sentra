@@ -81,15 +81,22 @@ function AnswerText({ text }: { text: string }) {
 const HIGHLIGHT_OUTLINE =
   'polygon(evenodd,0.26px 0.00px,calc(100% - 16.00px) 0.00px,calc(100% - 16.00px) 0.00px,calc(100% - 12.88px) 0.31px,calc(100% - 9.88px) 1.22px,calc(100% - 7.11px) 2.70px,calc(100% - 4.69px) 4.69px,calc(100% - 2.70px) 7.11px,calc(100% - 1.22px) 9.88px,calc(100% - 0.31px) 12.88px,calc(100% - 0.00px) 16.00px,calc(100% - 0.00px) calc(100% - 16.00px),calc(100% - 0.00px) calc(100% - 16.00px),calc(100% - 0.31px) calc(100% - 12.88px),calc(100% - 1.22px) calc(100% - 9.88px),calc(100% - 2.70px) calc(100% - 7.11px),calc(100% - 4.69px) calc(100% - 4.69px),calc(100% - 7.11px) calc(100% - 2.70px),calc(100% - 9.88px) calc(100% - 1.22px),calc(100% - 12.88px) calc(100% - 0.31px),calc(100% - 16.00px) calc(100% - 0.00px),25.00px calc(100% - 0.00px),25.00px calc(100% - 0.00px),21.88px calc(100% - 0.31px),18.88px calc(100% - 1.22px),16.11px calc(100% - 2.70px),13.69px calc(100% - 4.69px),11.70px calc(100% - 7.11px),10.22px calc(100% - 9.88px),9.31px calc(100% - 12.88px),9.00px calc(100% - 16.00px),9.00px 13.10px,0.26px 0.00px,4.00px 2.00px,calc(100% - 16.00px) 2.00px,calc(100% - 16.00px) 2.00px,calc(100% - 13.27px) 2.27px,calc(100% - 10.64px) 3.07px,calc(100% - 8.22px) 4.36px,calc(100% - 6.10px) 6.10px,calc(100% - 4.36px) 8.22px,calc(100% - 3.07px) 10.64px,calc(100% - 2.27px) 13.27px,calc(100% - 2.00px) 16.00px,calc(100% - 2.00px) calc(100% - 16.00px),calc(100% - 2.00px) calc(100% - 16.00px),calc(100% - 2.27px) calc(100% - 13.27px),calc(100% - 3.07px) calc(100% - 10.64px),calc(100% - 4.36px) calc(100% - 8.22px),calc(100% - 6.10px) calc(100% - 6.10px),calc(100% - 8.22px) calc(100% - 4.36px),calc(100% - 10.64px) calc(100% - 3.07px),calc(100% - 13.27px) calc(100% - 2.27px),calc(100% - 16.00px) calc(100% - 2.00px),25.00px calc(100% - 2.00px),25.00px calc(100% - 2.00px),22.27px calc(100% - 2.27px),19.64px calc(100% - 3.07px),17.22px calc(100% - 4.36px),15.10px calc(100% - 6.10px),13.36px calc(100% - 8.22px),12.07px calc(100% - 10.64px),11.27px calc(100% - 13.27px),11.00px calc(100% - 16.00px),11.00px 12.50px,4.00px 2.00px)'
 
+// The small pill buttons under an answer (references, Retry). The extra 8px above and below
+// (after:-inset-y-2) make the touch target 44px tall while the pill itself stays 28px.
+const PILL =
+  'relative inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-app-border-strong px-2.5 font-mono text-micro text-app-text-dim after:absolute after:-inset-x-1 after:-inset-y-2 hover:border-app-text-dim hover:bg-app-raised hover:text-app-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text'
+
 interface Props {
   message: ChatMessage
   scope: string
   /** outlined for a moment after a jump from the references panel */
   highlighted?: boolean
   onShowSources: (messageId: string) => void
+  /** Retry on a failed answer: asks the same question again in this bubble */
+  onRetry: (messageId: string) => void
 }
 
-export default function AnswerBubble({ message, scope, highlighted = false, onShowSources }: Props) {
+export default function AnswerBubble({ message, scope, highlighted = false, onShowSources, onRetry }: Props) {
   const answer = message.answer
   const { body, isLong, expanded, collapsed, toggle } = useCollapsible(answer)
   const count = message.sources.length
@@ -139,13 +146,19 @@ export default function AnswerBubble({ message, scope, highlighted = false, onSh
             
             <div className="mt-2 flex items-center gap-2">
               {isLong && <ShowMoreButton expanded={expanded} onClick={toggle} className="flex-none" />}
+              {message.failed && message.retryable && (
+                <button type="button" onClick={() => onRetry(message.id)} aria-label="Retry sending this question" className={PILL}>
+                  <Icon name="retry" size={14} className="text-app-primary" />
+                  Retry
+                </button>
+              )}
               {count > 0 && (
                 <button
                   type="button"
                   onClick={() => onShowSources(message.id)}
                   aria-label={`Show ${count} ${noun} in the panel`}
                   title="Open in the side panel"
-                  className="relative inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-app-border-strong px-2.5 font-mono text-micro text-app-text-dim after:absolute after:-inset-x-1 after:-inset-y-2 hover:border-app-text-dim hover:bg-app-raised hover:text-app-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+                  className={PILL}
                 >
                   <Icon name="file" size={14} className="text-app-primary" />
                   {count} {noun}
