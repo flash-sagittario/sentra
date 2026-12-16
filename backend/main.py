@@ -1,10 +1,12 @@
+import logging
 import os
 
 import httpx
 import jwt
 from jwt import PyJWKClient
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from google import genai
 from prompts import build_prompt, append_sources
 
@@ -15,6 +17,22 @@ from prompts import build_prompt, append_sources, NO_INFO_REPLY
 load_dotenv()
 
 app = FastAPI()
+
+logger = logging.getLogger("uvicorn.error")
+
+
+# Turns any crash nobody caught into a normal 500 response. It must stay ABOVE the
+# CORS middleware: the one added last runs outermost, so CORS wraps this one and adds
+# its headers to the 500. Without them the browser reports "cannot reach the server".
+@app.middleware("http")
+async def catch_unhandled_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        # Full traceback goes to the server terminal only, never to the browser.
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
 
 app.add_middleware(
     CORSMiddleware,
