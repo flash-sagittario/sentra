@@ -106,9 +106,11 @@ Shape only, the values are illustrative:
 | `400` | `query` is missing or empty. |
 | `401` | The `Authorization` header does not start with `Bearer `, or, in Model B, the token's signature is invalid or the token has expired. |
 | `422` | The `Authorization` header is missing, the body is not valid JSON, or `query` is longer than 2000 characters. |
-| `500` | Model A or B is selected and `SUPABASE_SERVICE_KEY` is not configured, or an unhandled error such as a failed embedding call. An unhandled error returns `{"detail": "Internal server error"}` with CORS headers, so the browser can read it. The full error appears only in the server terminal. |
-| `503` | Answer generation failed, usually a Gemini rate limit or a wrong `GEMINI_MODEL`. |
-| Other | If the database search call fails, its status and message are passed through as returned by Supabase. In Model C, an invalid or expired token shows up here as `401`. |
+| `500` | Model A or B is selected and `SUPABASE_SERVICE_KEY` is not configured, or an unhandled error. An unhandled error returns `{"detail": "Internal server error"}` with CORS headers. |
+| `503` | The search (embedding or database call) failed or timed out: `Search failed`. Or answer generation failed or timed out, usually a Gemini rate limit or a wrong `GEMINI_MODEL`: `Generation failed`. |
+| Other | If Supabase rejects the database search, its status code is passed through with the message `Search failed`. In Model C, an invalid or expired token shows up here as `401`. |
+
+Error details are written to the server terminal only, never sent to the client. Time limits: 10 seconds for the embedding, 5 for the database search and 15 for generation.
 
 ### How each model retrieves
 
