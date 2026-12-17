@@ -245,9 +245,9 @@ export default function Chat({ session, view }: { session: Session; view: View }
 
   // Saves an answered message. The first saved answer of a new chat gives the chat its address.
   async function saveAndSettle(chatId: string, messageId: string) {
-    const wasDraft = store.isDraft(chatId)
     const saved = await store.saveMessage(chatId, messageId)
-    if (!saved || !wasDraft || draftRef.current !== chatId) return
+    // draftRef is still set while the new chat has no address, also when an earlier save failed halfway.
+    if (!saved || draftRef.current !== chatId) return
     // Only when the person is still looking at the new chat, not if they went to another page meanwhile.
     if (window.location.pathname === VIEW_PATHS.chat) {
     goTo(chatPath(chatId), { replace: true })
@@ -307,6 +307,18 @@ export default function Chat({ session, view }: { session: Session; view: View }
       await ask(activeChatId, messageId, message.question)
     } finally {
       retrying.current.delete(messageId)
+    }
+  }
+
+  // "Not saved. Retry.": saves the answer that is already on screen. The question is not asked again.
+  async function retrySave(messageId: string) {
+    const key = `save:${messageId}`
+    if (activeChatId === null || retrying.current.has(key)) return
+    retrying.current.add(key)
+    try {
+      await saveAndSettle(activeChatId, messageId)
+    } finally {
+      retrying.current.delete(key)
     }
   }
 
@@ -468,6 +480,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
               highlightId={highlightId}
               onShowSources={showSourcesFor}
               onRetry={retry}
+              onRetrySave={retrySave}
               loading={chatState === 'loading'}
             />
           )}

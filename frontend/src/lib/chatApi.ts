@@ -145,6 +145,8 @@ export async function insertChat(chat: { id: string; title: string; groupId: str
   const { error } = await supabase
     .from('chats')
     .insert({ id: chat.id, title: chat.title, group_id: groupColumn(chat.groupId), pinned: chat.pinned })
+  // 23505 means an earlier try did reach the database (the reply was lost), so Retry can go on.
+  if (error && error.code === '23505') return
   check(error)
 }
 

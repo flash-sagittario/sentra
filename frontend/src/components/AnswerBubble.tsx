@@ -94,9 +94,11 @@ interface Props {
   onShowSources: (messageId: string) => void
   /** Retry on a failed answer: asks the same question again in this bubble */
   onRetry: (messageId: string) => void
+  /** the answer arrived but was not saved: saves it again */
+  onRetrySave: (messageId: string) => void
 }
 
-export default function AnswerBubble({ message, scope, highlighted = false, onShowSources, onRetry }: Props) {
+export default function AnswerBubble({ message, scope, highlighted = false, onShowSources, onRetry, onRetrySave }: Props) {
   const answer = message.answer
   const { body, isLong, expanded, collapsed, toggle } = useCollapsible(answer)
   const count = message.sources.length
@@ -144,12 +146,18 @@ export default function AnswerBubble({ message, scope, highlighted = false, onSh
               <AnswerText text={answer} />
             </div>
             
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               {isLong && <ShowMoreButton expanded={expanded} onClick={toggle} className="flex-none" />}
               {message.failed && message.retryable && (
                 <button type="button" onClick={() => onRetry(message.id)} aria-label="Retry sending this question" className={PILL}>
                   <Icon name="retry" size={14} className="text-app-primary" />
                   Retry
+                </button>
+              )}
+              {message.saveFailed && (
+                <button type="button" onClick={() => onRetrySave(message.id)} aria-label="Retry saving this answer" className={PILL}>
+                  <Icon name="retry" size={14} className="text-app-primary" />
+                  Not saved. Retry.
                 </button>
               )}
               {count > 0 && (

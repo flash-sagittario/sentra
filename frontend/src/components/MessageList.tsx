@@ -11,9 +11,11 @@ interface Props {
   onShowSources: (messageId: string) => void
   /** a failed answer's Retry button was pressed */
   onRetry: (messageId: string) => void
+  /** "Not saved. Retry." was pressed: saves the answer again */
+  onRetrySave: (messageId: string) => void
 }
 
-export default function MessageList({ messages, scope, highlightId, onShowSources, onRetry }: Props) {
+export default function MessageList({ messages, scope, highlightId, onShowSources, onRetry, onRetrySave }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-190 flex-col gap-3.5">
       <div className="self-center rounded-lg bg-app-hover px-3 py-1 font-mono text-xs text-app-text-dim">Today</div>
@@ -22,7 +24,7 @@ export default function MessageList({ messages, scope, highlightId, onShowSource
           <div id={`question-${m.id}`} className="scroll-mt-3">
             <UserBubble text={m.question} time={m.askedAt} />
           </div>
-          <AnswerBubble message={m} scope={scope} highlighted={m.id === highlightId} onShowSources={onShowSources} onRetry={onRetry} />
+          <AnswerBubble message={m} scope={scope} highlighted={m.id === highlightId} onShowSources={onShowSources} onRetry={onRetry} onRetrySave={onRetrySave} />
         </Fragment>
       ))}
     </div>
