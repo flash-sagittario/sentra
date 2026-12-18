@@ -37,6 +37,8 @@ export interface ChatMessage {
   model: ModelId
   /** the question was rejected or the request failed; such an answer is shown but never saved */
   failed?: boolean
+  /** the failed answer can be asked again with Retry; false when the same question would fail the same way (too long) */
+  retryable?: boolean
   /** the answer arrived but saving it failed; the chat shows "Not saved. Retry." for it */
   saveFailed?: boolean
 }

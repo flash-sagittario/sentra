@@ -1,10 +1,12 @@
+import logging
 import os
 
 import httpx
 import jwt
 from jwt import PyJWKClient
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from google import genai
 from prompts import build_prompt, append_sources
 
@@ -16,12 +18,34 @@ load_dotenv()
 
 app = FastAPI()
 
+logger = logging.getLogger("uvicorn.error")
+
+
+# Turns any crash nobody caught into a normal 500 response. It must stay ABOVE the
+# CORS middleware: the one added last runs outermost, so CORS wraps this one and adds
+# its headers to the 500. Without them the browser reports "cannot reach the server".
+@app.middleware("http")
+async def catch_unhandled_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        # Full traceback goes to the server terminal only, never to the browser.
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=FRONTEND_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+# Time limits for the outside calls, in seconds. They only stop a call that is stuck; a normal
+# answer is not slowed down. Gemini rejects limits under 10 s. Together they match the browser's 30 s.
+EMBED_TIMEOUT_S = 10
+SEARCH_TIMEOUT_S = 5
+GENERATE_TIMEOUT_S = 15
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_PUBLISHABLE_KEY = os.environ["SUPABASE_KEY"]
@@ -72,7 +96,7 @@ def health_check():
 
 
 @app.post("/query")
-async def query_chunks(payload: dict, authorization: str = Header(...)):
+def query_chunks(payload: dict, authorization: str = Header(...)):
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or malformed Authorization header")
     access_token = authorization.removeprefix("Bearer ")
@@ -88,11 +112,19 @@ async def query_chunks(payload: dict, authorization: str = Header(...)):
             detail=f"Question is too long: {len(query_text)} characters, the limit is {MAX_QUERY_CHARS}.",
         )
 
-    embed_response = gemini_client.models.embed_content(
-        model="gemini-embedding-001",
-        contents=query_text,
-        config={"task_type": "RETRIEVAL_QUERY", "output_dimensionality": 768}
-    )
+    try:
+        embed_response = gemini_client.models.embed_content(
+            model="gemini-embedding-001",
+            contents=query_text,
+            config={
+                "task_type": "RETRIEVAL_QUERY",
+                "output_dimensionality": 768,
+                "http_options": {"timeout": EMBED_TIMEOUT_S * 1000},  # milliseconds
+            },
+        )
+    except Exception:
+        logger.exception("Embedding failed")
+        raise HTTPException(status_code=503, detail="Search failed")
     query_embedding = embed_response.embeddings[0].values
 
     if ACCESS_MODEL == "C":
@@ -111,17 +143,24 @@ async def query_chunks(payload: dict, authorization: str = Header(...)):
         # over-fetch for Model B since it discards non-matching roles after the call
         match_count = 20 if ACCESS_MODEL == "B" else 5
 
-    response = httpx.post(
-        f"{SUPABASE_URL}/rest/v1/rpc/match_chunks",
-        headers={
-            "apikey": apikey,
-            "Authorization": auth_header,
-            "Content-Type": "application/json",
-        },
-        json={"query_embedding": query_embedding, "match_count": match_count},
-    )
+    try:
+        response = httpx.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/match_chunks",
+            headers={
+                "apikey": apikey,
+                "Authorization": auth_header,
+                "Content-Type": "application/json",
+            },
+            json={"query_embedding": query_embedding, "match_count": match_count},
+            timeout=SEARCH_TIMEOUT_S,
+        )
+    except httpx.HTTPError:
+        logger.exception("Database search failed")
+        raise HTTPException(status_code=503, detail="Search failed")
     if response.status_code != 200:
-        raise HTTPException(status_code=response.status_code, detail=response.text)
+        logger.error("Database search returned %s: %s", response.status_code, response.text)
+        # Keep the status code: a 401 here is what signs the person out in Model C.
+        raise HTTPException(status_code=response.status_code, detail="Search failed")
 
     chunks = response.json()
 
@@ -139,9 +178,14 @@ async def query_chunks(payload: dict, authorization: str = Header(...)):
  
     prompt = build_prompt(query_text, chunks)
     try:
-        gen = gemini_client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Generation failed: {e}")
+        gen = gemini_client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config={"http_options": {"timeout": GENERATE_TIMEOUT_S * 1000}},
+        )
+    except Exception:
+        logger.exception("Generation failed")
+        raise HTTPException(status_code=503, detail="Generation failed")
 
     answer = append_sources(gen.text or NO_INFO_REPLY, chunks)
     if NO_INFO_REPLY in answer:

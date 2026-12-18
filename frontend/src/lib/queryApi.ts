@@ -1,9 +1,13 @@
-import { apiFetch } from './api'
+import { apiFetch, RequestTimeoutError, ServerUnreachableError } from './api'
 
 // TODO: confirm this matches NO_INFO_REPLY in the backend (main.py). Sources are hidden
 // when the answer contains it. The text below is the one used in the mockup.
 export const NO_INFO_REPLY = 'I could not find this in the documents available to your role.'
-export const REQUEST_FAILED_REPLY = 'Something went wrong. Please try again.'
+export const REQUEST_FAILED_REPLY = 'Something went wrong. Try again.'
+export const REQUEST_TIMEOUT_REPLY = 'This is taking longer than usual.'
+export const SERVER_UNREACHABLE_REPLY = "Cannot reach the server at the moment."
+// How long a question may wait for its answer before the request is stopped.
+export const QUERY_TIMEOUT_MS = 30_000
 
 // The backend refuses a question it will not process (for example one over the length limit)
 // with a 422 and a readable message. The message is safe to show to the person.
@@ -23,6 +27,7 @@ export async function askQuery(query: string): Promise<QueryResult> {
   const res = await apiFetch('/query', {
     method: 'POST',
     body: JSON.stringify({ query }),
+    timeoutMs: QUERY_TIMEOUT_MS,
   })
   if (res.status === 422) {
     // FastAPI's own validation errors send a list here; only a plain string is ours to show.
@@ -31,6 +36,21 @@ export async function askQuery(query: string): Promise<QueryResult> {
   }
   if (!res.ok) throw new Error(`Query failed with status ${res.status}`)
   return res.json()
+}
+
+export interface QueryFailure {
+  /** the text shown in the answer bubble: always our own sentence, never a raw error */
+  answer: string
+  /** false when sending the same question again would fail the same way */
+  retryable: boolean
+}
+
+// Turns whatever askQuery threw into the sentence the person sees and whether Retry makes sense.
+export function failureOf(err: unknown): QueryFailure {
+  if (err instanceof QueryRejectedError) return { answer: err.message, retryable: false }
+  if (err instanceof RequestTimeoutError) return { answer: REQUEST_TIMEOUT_REPLY, retryable: true }
+  if (err instanceof ServerUnreachableError) return { answer: SERVER_UNREACHABLE_REPLY, retryable: true }
+  return { answer: REQUEST_FAILED_REPLY, retryable: true }
 }
 
 // The backend ends a normal answer with "\n\nSources: a.pdf, b.pdf" (written by code in
