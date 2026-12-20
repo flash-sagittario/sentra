@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import Icon from './Icon'
+import { useAllowedModels } from '../lib/allowedModels'
 import type { ModelId } from '../types/chat'
 
 const OPTIONS: { id: ModelId; name: string; note: string }[] = [
-  { id: 'A', name: 'No access control', note: 'Dev only, leaks restricted chunks' },
+  { id: 'A', name: 'No access control', note: 'No access control, leaks restricted chunks' },
   { id: 'B', name: 'Application layer', note: 'Role check in FastAPI after retrieval' },
   { id: 'C', name: 'Retrieval layer', note: 'Row-Level Security, default' },
 ]
@@ -17,8 +18,10 @@ interface Props {
   disabled?: boolean
 }
 
-// Visual only for now: the choice is not sent to the backend (the server reads ACCESS_MODEL).
+// Lists only the models the backend allows right now (GET /health), so A shows up in dev or when the
+// backend has ALLOW_MODEL_A=true. While /health loads, or if it fails, only B and C are offered.
 export default function ModelPicker({ model, onChange, opensDown, disabled = false }: Props) {
+  const { models: allowed } = useAllowedModels()
   const [wanted, setOpen] = useState(false)
   const open = wanted && !disabled
   const trigger = useRef<HTMLButtonElement>(null)
@@ -83,7 +86,7 @@ export default function ModelPicker({ model, onChange, opensDown, disabled = fal
               opensDown ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]'
             }`}
           >
-            {OPTIONS.map((o) => {
+            {OPTIONS.filter((o) => allowed.includes(o.id)).map((o) => {
               const on = o.id === model
               return (
                 <button
