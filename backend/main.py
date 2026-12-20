@@ -208,7 +208,7 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
     # Model A: no filtering at all, whatever comes back goes out (dev-only, insecure by design)
 
     if not chunks:
-        return {"answer": NO_INFO_REPLY, "chunks": [], "model": model, "model_used": model}
+        return {"answer": NO_INFO_REPLY, "chunks": [], "model_used": model}
  
     prompt = build_prompt(query_text, chunks)
     try:
@@ -225,4 +225,4 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
     if NO_INFO_REPLY in answer:
         answer = NO_INFO_REPLY
 
-    return {"answer": answer, "chunks": chunks, "model": model, "model_used": model}
+    return {"answer": answer, "chunks": chunks, "model_used": model}
