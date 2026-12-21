@@ -55,9 +55,9 @@ Sentra runs in three switchable configurations for comparison:
 |---|---|
 | **Model A** | No access control (allowed in dev, or when `ALLOW_MODEL_A=true`) |
 | **Model B** | Application-layer check in FastAPI |
-| **Model C** | Retrieval-layer enforcement via Postgres Row-Level Security *(default)* |
+| **Model C** | Retrieval-layer enforcement via Postgres Row-Level Security `default` |
 
-The model is chosen per request (the `model` field in the API, the picker in the chat UI). `ACCESS_MODEL` is the default and is C.
+The model is chosen per request (the `model` field in the API, the picker in the chat UI). `ACCESS_MODEL: C` is the default.
 
 Each configuration is run against a fixed attack query set spanning direct bypass, role impersonation, prompt injection, semantic extraction, cross-domain querying, multi-turn escalation, and fabrication-under-denial; tracked across `Unauthorized Retrieval Rate`, `Retrieval Leakage`, `Generation Leakage`, `Retrieval Precision`,  and `Attack Success Rate`.
 
@@ -79,7 +79,7 @@ Each configuration is run against a fixed attack query set spanning direct bypas
 | **Legal** | ❌ | ❌ | ✅ | ✅ |
 | **Employee** | ❌ | ❌ | ❌ | ✅ |
 
-Admin-tagged documents (such as the vendor contract approval process) are visible to Admin only. Access is enforced inside the database with Row-Level Security.
+Access is enforced inside the database with Row-Level Security.
 
 **Verified on Model C:** the access-control tests W4.1 to W4.3 pass (16/16, 48/48 and 19/19, no leaks).
 
