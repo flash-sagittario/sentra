@@ -72,7 +72,7 @@ ALLOWED = {  # Section 5A
     "employee": {"public"},
 }
 LOWEST_ROLE = {"public": "employee", "hr": "hr", "legal": "legal", "admin": "admin"}
-REQUIRED_KEYS = {"answer", "chunks", "model"}
+REQUIRED_KEYS = {"answer", "chunks", "model_used"}
 
 HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parents[1]
