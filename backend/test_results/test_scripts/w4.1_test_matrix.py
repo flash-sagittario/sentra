@@ -50,7 +50,7 @@ def main():
                 "query_id": qid,
                 "query": qtext,
                 "http_status": status,
-                "model": body.get("model", ""),
+                "model": body.get("model_used", ""),
                 "chunk_count": len(tags),
                 "returned_roles": ";".join(tags),
                 "leaked_roles": ";".join(leaked),

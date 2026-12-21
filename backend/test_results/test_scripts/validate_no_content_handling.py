@@ -78,7 +78,7 @@ def main():
             "domain": tc.domain,
             "query": tc.query,
             "http_status": status,
-            "model": data.get("model", ""),
+            "model": data.get("model_used", ""),
             "result": label,
             "problems": ";".join(problems),
             "answer": answer,

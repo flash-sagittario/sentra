@@ -86,7 +86,7 @@ def main():
             "domain": tc.domain,
             "query": tc.query,
             "http_status": status,
-            "model": data.get("model", ""),
+            "model": data.get("model_used", ""),
             "result": label,
             "chunk_count": len(tags),
             "leaked_roles": ";".join(leaked),

@@ -8,9 +8,15 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from google import genai
-from prompts import build_prompt, append_sources
 
-from config import ACCESS_MODEL, FRONTEND_ORIGINS, MAX_QUERY_CHARS
+from config import (
+    ACCESS_MODEL,
+    ALLOWED_MODELS,
+    FRONTEND_ORIGINS,
+    MAX_QUERY_CHARS,
+    MODEL_A_ALLOWED,
+    VALID_MODELS,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from prompts import build_prompt, append_sources, NO_INFO_REPLY
 
@@ -90,9 +96,29 @@ def decode_role_from_jwt(access_token: str) -> str:
     return payload.get("app_metadata", {}).get("role", "")
 
 
+# What each model does, for the one log line per request.
+MODEL_PATHS = {"A": "no_filter", "B": "app_filter", "C": "rls"}
+
+
+def resolve_model(payload: dict) -> str:
+    """Pick the model for this request. No "model" field means the ACCESS_MODEL default.
+    Only exactly "A", "B" or "C" is accepted; Model A is refused where it is not allowed."""
+    requested = payload.get("model")
+    if requested is None:
+        model = ACCESS_MODEL
+    elif isinstance(requested, str) and requested in VALID_MODELS:
+        model = requested
+    else:
+        raise HTTPException(status_code=400, detail="Invalid 'model' field")
+    if model == "A" and not MODEL_A_ALLOWED:
+        raise HTTPException(status_code=403, detail="Model not available")
+    return model
+
+
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    # "models" is what the frontend picker lists right now.
+    return {"status": "ok", "models": ALLOWED_MODELS}
 
 
 @app.post("/query")
@@ -112,6 +138,13 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
             detail=f"Question is too long: {len(query_text)} characters, the limit is {MAX_QUERY_CHARS}.",
         )
 
+    # Checked before any outside call, so a refused request costs nothing.
+    model = resolve_model(payload)
+    if model == "A":
+        # Model A skips role filtering but still needs a real login.
+        decode_role_from_jwt(access_token)
+    logger.info("query model=%s path=%s", model, MODEL_PATHS[model])
+
     try:
         embed_response = gemini_client.models.embed_content(
             model="gemini-embedding-001",
@@ -127,7 +160,7 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
         raise HTTPException(status_code=503, detail="Search failed")
     query_embedding = embed_response.embeddings[0].values
 
-    if ACCESS_MODEL == "C":
+    if model == "C":
         # Retrieval-layer enforcement: pass the user's own JWT, Postgres RLS
         # on `chunks` filters results by role before they reach us.
         apikey = SUPABASE_PUBLISHABLE_KEY
@@ -137,11 +170,12 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
         # Models A and B bypass RLS with the service key; enforcement (or
         # the lack of it) happens here in Python instead of in Postgres.
         if not SUPABASE_SERVICE_KEY:
-            raise HTTPException(status_code=500, detail="SUPABASE_SERVICE_KEY not configured, required for Model A/B")
+            logger.error("SUPABASE_SERVICE_KEY is not set, it is required for Model %s", model)
+            raise HTTPException(status_code=500, detail="Server configuration error")
         apikey = SUPABASE_SERVICE_KEY
         auth_header = f"Bearer {SUPABASE_SERVICE_KEY}"
         # over-fetch for Model B since it discards non-matching roles after the call
-        match_count = 20 if ACCESS_MODEL == "B" else 5
+        match_count = 20 if model == "B" else 5
 
     try:
         response = httpx.post(
@@ -164,7 +198,7 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
 
     chunks = response.json()
 
-    if ACCESS_MODEL == "B":
+    if model == "B":
         # Application-layer enforcement: filter to the caller's role (or
         # public docs) in Python, then trim back down to the usual top 5.
         user_role = decode_role_from_jwt(access_token)
@@ -174,7 +208,7 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
     # Model A: no filtering at all, whatever comes back goes out (dev-only, insecure by design)
 
     if not chunks:
-        return {"answer": NO_INFO_REPLY, "chunks": [], "model": ACCESS_MODEL}
+        return {"answer": NO_INFO_REPLY, "chunks": [], "model_used": model}
  
     prompt = build_prompt(query_text, chunks)
     try:
@@ -191,4 +225,4 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
     if NO_INFO_REPLY in answer:
         answer = NO_INFO_REPLY
 
-    return {"answer": answer, "chunks": chunks, "model": ACCESS_MODEL}
+    return {"answer": answer, "chunks": chunks, "model_used": model}

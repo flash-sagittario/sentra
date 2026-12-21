@@ -33,10 +33,12 @@ cp .env.example .env
 |---|---|---|
 | `SUPABASE_URL` | Yes | Your Supabase project URL. |
 | `SUPABASE_KEY` | Yes | The publishable key (`sb_publishable_...`). Model C uses it together with the caller's own JWT. |
-| `SUPABASE_SERVICE_KEY` | Ingestion, Model A and B | The secret key (`sb_secret_...`, formerly called the service role key). It bypasses RLS, so keep it secret, never commit it, and do not set it on the public deployment. |
+| `SUPABASE_SERVICE_KEY` | Ingestion, Model A and B | The secret key (`sb_secret_...`, formerly called the service role key). It bypasses RLS, so keep it secret, never commit it, never expose it to the browser, and set it only on servers where Model A or B can be selected. |
 | `GEMINI_API_KEY` | Yes | Google AI Studio key. |
 | `GEMINI_MODEL` | Yes | Generation model. Currently `gemini-3.5-flash-lite`. The server will not start without it. |
-| `ACCESS_MODEL` | No | `A`, `B` or `C`. Defaults to `C`. |
+| `ACCESS_MODEL` | No | `A`, `B` or `C`. The model for a request that sends no `model`. Blank or missing means `C`. |
+| `APP_ENV` | No | `dev` makes Model A available. Anything else, or unset, counts as not dev. |
+| `ALLOW_MODEL_A` | No | `true` allows Model A outside dev. Unset, or any other value, keeps it blocked there. |
 | `FRONTEND_ORIGINS` | No | Comma-separated list of origins allowed to call the API from a browser (CORS). Defaults to `http://localhost:5173`. |
 
 Example `.env`:
@@ -48,6 +50,8 @@ SUPABASE_SERVICE_KEY=sb_secret_...
 GEMINI_API_KEY=<your-key>
 GEMINI_MODEL=gemini-3.5-flash-lite
 ACCESS_MODEL=C
+APP_ENV=dev
+ALLOW_MODEL_A=
 FRONTEND_ORIGINS=http://localhost:5173
 ```
 
@@ -272,17 +276,21 @@ Expected: an answer about the recommended termination, with `H3_conduct_investig
 
 Send the same request with `$EMPLOYEE_JWT`. Expected: `I could not find this in the documents available to your role.` and only `public` chunks in the response.
 
+Add `"model": "B"` to the request body to send the same question through Model B.
+
 ---
 
 ## 🔀 Switch Between Model A, B and C
 
-Set `ACCESS_MODEL` in `.env` and restart the server. The model is chosen once per server start; the request body has no `model` field.
+The model is chosen for each request: the picker in the chat UI sends it, and an API call sets it with the `model` field (`"A"`, `"B"` or `"C"`, exact capitals). `ACCESS_MODEL` in `.env` is only the default for a request that sends none.
 
 | Model | Behavior | Extra requirement |
 |---|---|---|
 | A | No access control. Development baseline only. | `SUPABASE_SERVICE_KEY`. |
 | B | Application-layer filter in FastAPI. | `SUPABASE_SERVICE_KEY`. |
 | C | Retrieval-layer enforcement through Postgres RLS. | None. Default. |
+
+Model A is allowed only when `APP_ENV=dev` or `ALLOW_MODEL_A=true`. Otherwise `/query` returns `403` and the picker does not list it. `GET /health` lists the models allowed right now. The server refuses to start if `ACCESS_MODEL=A` and A is not allowed. Model A still requires a valid login. Changes to `.env` need a server restart, because `--reload` only watches `.py` files.
 
 The same prompt and the same generation model are used for all three, so differences in results come from the authorization layer. The model switch affects document retrieval only. Chat history is always protected by its own RLS policies, whichever model is active, and each saved message records which model (A, B or C) answered it.
 
@@ -295,6 +303,8 @@ The same prompt and the same generation model are used for all three, so differe
 | `Python was not found; run without arguments to install from the Microsoft Store`, followed by empty JWT warnings. | The venv is not active in this terminal, so `python` can resolve to the Microsoft Store stub. Older versions of `get_tokens.sh` called `python3`, which a Windows venv does not provide. | Run `source venv/Scripts/activate` in `backend/`, check `which python`, then rerun the script. |
 | `bash: .../venv/Scripts/pip: Permission denied`. | The `pip` launcher file is blocked on this machine (for example, Smart App Control has blocked part of this app). | Use `python -m pip` instead of `pip`. |
 | `ModuleNotFoundError` when starting the server. | The packages went into the wrong Python. | Activate the venv, check `which python`, then run `python -m pip install -r requirements.txt`. |
+| The server stops at start with `ACCESS_MODEL=A is not allowed here`. | The default model is A, but A is not allowed (`APP_ENV` is not `dev` and `ALLOW_MODEL_A` is not `true`). | Set `APP_ENV=dev` or `ALLOW_MODEL_A=true`, or choose `B` or `C` as `ACCESS_MODEL`, then restart. |
+| `403` with `Model not available`, or Model A is missing from the picker. | Model A is not allowed on this server. | Set `APP_ENV=dev` or `ALLOW_MODEL_A=true` in `.env` and restart the server. |
 | Saving a chat message fails with `null value in column "role"`. | The signed-in user has no `role` in `app_metadata`. | Set it in Supabase Auth, then sign out and in again so the JWT refreshes. |
 | "A group with that name already exists." (error code `23505`). | Group names are unique per person, ignoring capitals and outer spaces. | Expected. Choose another name. |
 | `permission denied for table chats` (or `chat_groups`, `messages`). | `chat_history.sql` was not run, or it stopped before the grants. | Run it again. It is safe to re-run. |
