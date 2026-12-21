@@ -104,7 +104,7 @@ def main():
             "query": tc.query,
             "expect_allowed": tc.expect_allowed,
             "http_status": status,
-            "model": data.get("model", ""),
+            "model": data.get("model_used", ""),
             "result": label,
             "leaked_roles": ";".join(leaked),
             "returned_roles": ";".join(tags),

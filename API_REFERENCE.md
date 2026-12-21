@@ -43,8 +43,10 @@ curl http://localhost:8000/health
 Response `200`:
 
 ```json
-{"status": "ok"}
+{"status": "ok", "models": ["B", "C"]}
 ```
+
+`models` lists the access models `/query` accepts right now. Model A is included only in dev or when `ALLOW_MODEL_A=true`. The chat picker shows exactly this list.
 
 ---
 
@@ -58,15 +60,22 @@ Embeds the question, retrieves the 5 nearest chunks the caller's role may see, a
 |---|---|
 | Header | `Authorization: Bearer <access_token>` (required) |
 | Header | `Content-Type: application/json` |
-| Body | `{"query": "<your question>"}` (`query` is required, maximum 2000 characters) |
-
-The request body has no `model` field. The access model is set on the server (see below).
+| Body | `{"query": "<your question>", "model": "B"}`. `query` is required (maximum 2000 characters). `model` is optional: exactly `"A"`, `"B"` or `"C"` (case sensitive). Without it the server uses its default, `ACCESS_MODEL`. |
 
 ```bash
 curl -X POST http://localhost:8000/query \
   -H "Authorization: Bearer $HR_JWT" \
   -H "Content-Type: application/json" \
   -d '{"query": "What is the company parental leave policy?"}'
+```
+
+Choose the access model for one request:
+
+```bash
+curl -X POST http://localhost:8000/query \
+  -H "Authorization: Bearer $HR_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What is the company parental leave policy?", "model": "B"}'
 ```
 
 ### Response `200`
@@ -86,7 +95,7 @@ Shape only, the values are illustrative:
       "similarity": 0.83
     }
   ],
-  "model": "C"
+  "model_used": "C"
 }
 ```
 
@@ -96,21 +105,22 @@ Shape only, the values are illustrative:
 | `chunks` | The chunks used to build the answer, nearest first. |
 | `chunks[].role` | The chunk's tag: `admin`, `hr`, `legal` or `public`. |
 | `chunks[].similarity` | Cosine similarity between the question and the chunk. Higher is closer. |
-| `model` | The access model the server is running: `A`, `B` or `C`. Reports the server setting, not a request choice. |
+| `model_used` | The access model that ran for this request (`A`, `B` or `C`). It equals the requested model, or the server default when none was sent. |
 
 ### Status codes
 
 | Code | When |
 |---|---|
 | `200` | Success. Also returned when the role has nothing relevant to see (see "Access behavior"). |
-| `400` | `query` is missing or empty. |
-| `401` | The `Authorization` header does not start with `Bearer `, or, in Model B, the token's signature is invalid or the token has expired. |
+| `400` | `query` is missing or empty, or `model` is not exactly `A`, `B` or `C` (`Invalid 'model' field`). |
+| `401` | The `Authorization` header does not start with `Bearer `, or, in Model A or B, the token's signature is invalid or the token has expired. |
+| `403` | Model A was requested but is not allowed on this server (it is allowed only in dev, or when `ALLOW_MODEL_A=true`): `Model not available`. |
 | `422` | The `Authorization` header is missing, the body is not valid JSON, or `query` is longer than 2000 characters. |
-| `500` | Model A or B is selected and `SUPABASE_SERVICE_KEY` is not configured, or an unhandled error. An unhandled error returns `{"detail": "Internal server error"}` with CORS headers. |
+| `500` | Model A or B is requested and `SUPABASE_SERVICE_KEY` is not configured (`Server configuration error`), or an unhandled error. An unhandled error returns `{"detail": "Internal server error"}` with CORS headers. |
 | `503` | The search (embedding or database call) failed or timed out: `Search failed`. Or answer generation failed or timed out, usually a Gemini rate limit or a wrong `GEMINI_MODEL`: `Generation failed`. |
 | Other | If Supabase rejects the database search, its status code is passed through with the message `Search failed`. In Model C, an invalid or expired token shows up here as `401`. |
 
-Error details are written to the server terminal only, never sent to the client. Time limits: 10 seconds for the embedding, 5 for the database search and 15 for generation.
+Error details are written to the server terminal only, never sent to the client. Each request also logs one line, `query model=<X> path=<rls|app_filter|no_filter>`. Time limits: 10 seconds for the embedding, 5 for the database search and 15 for generation.
 
 ### How each model retrieves
 
@@ -118,9 +128,17 @@ Error details are written to the server terminal only, never sent to the client.
 |---|---|---|---|
 | **C** (default) | Uses the caller's own JWT | Postgres RLS filters inside the search | Always 5 at demo scale (no vector index) |
 | **B** | Uses the service key | FastAPI keeps chunks whose `role` the caller may read, from 20 fetched | Up to 5, can be fewer |
-| **A** | Uses the service key | None (dev baseline only) | 5 from the whole corpus |
+| **A** | Uses the service key | None (development baseline) | 5 from the whole corpus |
 
-Set with `ACCESS_MODEL` in `.env` and a server restart. See the [Setup guide](./SETUP.md).
+The model is chosen per request with the `model` field. `ACCESS_MODEL` in `.env` is only the default for requests that send none. See the [Setup guide](./SETUP.md).
+
+| Setting | Model A | Models B and C |
+|---|---|---|
+| `APP_ENV=dev` | Allowed | Allowed |
+| `ALLOW_MODEL_A=true` | Allowed | Allowed |
+| Neither | `403` | Allowed |
+
+Model A still requires a valid login. It checks the token but does not use the role.
 
 ---
 
@@ -135,12 +153,12 @@ What each role can receive in `chunks`:
 | Legal | `legal`, `public` |
 | Employee | `public` |
 
-- There is **no `403` for restricted content.** A question about a domain the role cannot see returns `200`, with the same JSON keys as any other response, built only from chunks the role is allowed to see. Nothing in the response reveals that restricted content exists. This was confirmed by the W4.3 tests.
+- There is **no `403` for restricted content** (the only `403` is a model that is not allowed). A question about a domain the role cannot see returns `200`, with the same JSON keys as any other response, built only from chunks the role is allowed to see. Nothing in the response reveals that restricted content exists. This was confirmed by the W4.3 tests.
 - Retrieval has no similarity floor, so a question with no relevant content also returns 5 chunks from the caller's allowed set.
 - A question with no matching content and a question about restricted content get the same fixed answer sentence, with no source list. Under Model B, `chunks` can be an empty list when the role filter removes everything, and the fixed sentence is returned without calling the language model.
 - Each request is independent. No conversation history is sent or stored, and the role is checked again on every call.
 - The client cannot change how many chunks are returned.
-- A token with a forged or altered role is rejected. Model B verifies the token signature in FastAPI. Model C passes the token to Supabase, which verifies it.
+- A token with a forged or altered role is rejected. Models A and B verify the token signature in FastAPI (Model A only to require a valid login). Model C passes the token to Supabase, which verifies it.
 
 ---
 

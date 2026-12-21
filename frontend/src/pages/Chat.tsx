@@ -9,6 +9,7 @@ import Sidebar from '../components/Sidebar'
 import SourcesPanel from '../components/SourcesPanel'
 import useIsDock, { useIsWide } from '../hooks/useIsDock'
 import usePageTitle from '../hooks/usePageTitle'
+import { isModelId, readStoredModel, storeModel, useAllowedModels } from '../lib/allowedModels'
 import { newId, useChatStore } from '../lib/chatStore'
 import { clockTimeOf } from '../lib/dates'
 import { askQuery, failureOf, splitAnswer, type QueryResult } from '../lib/queryApi'
@@ -157,7 +158,16 @@ export default function Chat({ session, view }: { session: Session; view: View }
   const draftRef = useRef<string | null>(null)
   // Messages whose Retry is running, so a double tap cannot send the question twice.
   const retrying = useRef(new Set<string>())
-  const [model, setModel] = useState<ModelId>('C')
+  // The chosen access model: one choice for every chat, kept for this browser tab. The backend lists the
+  // models it allows; once that list is known, a choice that is not allowed (for example a stored A)
+  // counts as C. It is worked out on every render, so no effect has to correct it afterwards.
+  const { models: allowedModels, loaded: modelsLoaded } = useAllowedModels()
+  const [chosenModel, setChosenModel] = useState<ModelId>(readStoredModel)
+  const model: ModelId = !modelsLoaded || allowedModels.includes(chosenModel) ? chosenModel : 'C'
+  const setModel = (next: ModelId) => {
+    setChosenModel(next)
+    storeModel(next)
+  }
   const [docsOpen, setDocsOpen] = useState(false)
   const [reveal, setReveal] = useState<{ messageId: string } | null>(null)
   const [highlightId, setHighlightId] = useState<string | null>(null)
@@ -258,8 +268,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
 
   // Sends the question to /query (the same call QueryTest made) and fills in the answer when
   // it arrives. A new chat appears on screen at once and is saved together with its first answer.
-  // The model chosen in the picker is only shown for now: the backend still reads ACCESS_MODEL
-  // from its env file.
+  // The model chosen in the picker is sent with the question and kept on the message.
   async function send(question: string) {
     let chatId = activeChatId
     if (chatId === null) {
@@ -269,16 +278,16 @@ export default function Chat({ session, view }: { session: Session; view: View }
     const id = newId()
     const askedAtMs = nowMs()
     store.addMessage(chatId, { id, question, askedAt: clockTimeOf(askedAtMs), askedAtMs, answer: null, sources: [], model })
-    await ask(chatId, id, question)
+    await ask(chatId, id, question, model)
   }
 
   // Asks the backend and fills in the answer of a message that is already on screen. The first send
   // and Retry both use it, so they behave the same way.
-  async function ask(chatId: string, id: string, question: string) {
+  async function ask(chatId: string, id: string, question: string, askedModel: ModelId) {
     const startedAt = nowMs()
     let result: QueryResult
     try {
-      result = await askQuery(question)
+      result = await askQuery(question, askedModel)
     } catch (err) {
       // A quick failure still keeps the loading dots up for FAIL_MIN_MS, so the error does not pop in.
       const remaining = FAIL_MIN_MS - (nowMs() - startedAt)
@@ -292,19 +301,22 @@ export default function Chat({ session, view }: { session: Session; view: View }
     }
     const { text, sources } = splitAnswer(result.answer)
     const answeredAtMs = nowMs()
-    store.updateMessage(chatId, id, { answer: text, sources, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: false, retryable: false })
+    // The chip shows the model the backend says it ran.
+    const reportedModel = result.model_used
+    const usedModel = isModelId(reportedModel) ? reportedModel : askedModel
+    store.updateMessage(chatId, id, { answer: text, sources, model: usedModel, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: false, retryable: false })
     await saveAndSettle(chatId, id)
   }
 
   // Retry on a failed answer: the same bubble goes back to the loading dots and the same question is
-  // sent once more. One press sends one request; nothing is retried automatically.
+  // sent once more with the model it was first sent with. One press sends one request; nothing is retried automatically.
   async function retry(messageId: string) {
     const message = messages.find((m) => m.id === messageId)
     if (activeChatId === null || !message?.failed || !message.retryable || retrying.current.has(messageId)) return
     retrying.current.add(messageId)
     store.updateMessage(activeChatId, messageId, { answer: null, sources: [], failed: false, retryable: false })
     try {
-      await ask(activeChatId, messageId, message.question)
+      await ask(activeChatId, messageId, message.question, message.model)
     } finally {
       retrying.current.delete(messageId)
     }

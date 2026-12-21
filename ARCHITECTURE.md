@@ -17,7 +17,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── AnswerBubble.tsx          # Answer bubble: paragraphs, lists, Show more
 │   │   ├── UserBubble.tsx            # User question bubble, collapses when long
 │   │   ├── Composer.tsx              # Message input with the model picker
-│   │   ├── ModelPicker.tsx           # Model A/B/C picker 
+│   │   ├── ModelPicker.tsx           # Model A/B/C picker, lists only the models /health allows
 │   │   ├── ContextMenu.tsx           # Row menu for chats and groups: pin, rename, move to group (submenu, new group), delete
 │   │   ├── ConfirmDialog.tsx         # (title, body, Cancel / danger button); Escape or backdrop click cancels
 │   │   ├── InlineInput.tsx           # Inline text field for renaming and new group names; Enter saves, Escape cancels
@@ -39,7 +39,8 @@ frontend/                             # React + TypeScript app (Vite)
 │   ├── lib/
 │   │   ├── supabase.ts               # Supabase client, reads VITE_SUPABASE_URL / VITE_SUPABASE_KEY
 │   │   ├── api.ts                    # apiFetch wrapper: attaches the Supabase JWT to every backend call, signs out on 401
-│   │   ├── queryApi.ts               # Calls the backend /query endpoint through apiFetch
+│   │   ├── queryApi.ts               # Calls the backend /query endpoint through apiFetch, sends the chosen model
+│   │   ├── allowedModels.ts          # Asks /health which models are allowed, keeps the chosen model for the tab (sessionStorage)
 │   │   ├── chatStore.ts              # Chat state: chats, groups, messages, saved in Supabase
 │   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
 │   │   ├── chatApi.ts                # All Supabase calls for chat history (chats, messages, groups)
@@ -67,7 +68,7 @@ frontend/                             # React + TypeScript app (Vite)
 ```
 ├── backend/                          # FastAPI app
 │   ├── .env.example                  # Template for required env vars
-│   ├── config.py                     # Loads env vars, validates the ACCESS_MODEL flag
+│   ├── config.py                     # Loads env vars, validates ACCESS_MODEL, works out which models are allowed
 │   ├── main.py                       # FastAPI app: /health and /query, Model A/B/C logic
 │   ├── prompts.py                    # Builds the LLM prompt, holds the fixed no-content reply, appends sources
 │   ├── ingest.py                     # Ingestion: PDF -> chunks -> embeddings -> Supabase
@@ -86,6 +87,7 @@ frontend/                             # React + TypeScript app (Vite)
 │       └── test_scripts/             # Test runners
 │           ├── get_tokens.sh         # Fetches fresh JWTs for all 4 test roles
 │           ├── sentra_test_common.py # Section 5A matrix, token checks, retries, output writing
+│           ├── validate_model_switch.py # 4 roles x 3 models x 3 queries, plus gate rows
 │           └── ...
 ├── docs/
 │   ├── Scoping_Document.pdf
@@ -112,11 +114,12 @@ What happens on `POST /query`:
 
 ```mermaid
 flowchart TD
-    A["Client sends POST /query with the user's JWT"] --> B["Embed the question<br/>gemini-embedding-001, 768 dims"]
-    B --> C{"ACCESS_MODEL"}
+    A["Client sends POST /query with the user's JWT"] --> M["Pick the model: the request's model field, else ACCESS_MODEL<br/>400 if invalid, 403 if Model A is not allowed"]
+    M --> B["Embed the question<br/>gemini-embedding-001, 768 dims"]
+    B --> C{"Model"}
     C -->|"C"| D["Call match_chunks with the user's JWT<br/>Postgres RLS filters rows, top 5"]
     C -->|"B"| E["Verify the token signature, read the role<br/>Call match_chunks with the service key<br/>top 20, FastAPI keeps allowed roles, top 5"]
-    C -->|"A"| F["Call match_chunks with the service key<br/>top 5, no filtering"]
+    C -->|"A"| F["Verify the login only<br/>Call match_chunks with the service key<br/>top 5, no filtering"]
     D --> J{"Any chunks left?"}
     E --> J
     F --> J
@@ -124,7 +127,7 @@ flowchart TD
     J -->|"Yes"| G["Build the prompt from the chunks"]
     G --> H["Gemini generates the answer"]
     H --> L["Refusals become the exact fixed sentence"]
-    L --> I["Return answer, chunks and model"]
+    L --> I["Return answer, chunks and model_used"]
     K --> I
 ```
 
@@ -248,7 +251,7 @@ The three chat policies have no Admin exception. Admin sees only their own chat 
 | `authenticated` | None | `SELECT`, filtered by the RLS policy | `SELECT`, `INSERT`, `UPDATE`, `DELETE`, own rows only | `SELECT`, `INSERT`, `DELETE`, own rows only. `UPDATE` only on `question`, `answer`, `sources`, `model`, `answered_at` and `edited_at` |
 | `service_role` | Full access | Full access | Not used | Not used |
 
-`service_role` is used by `ingest.py` and by Models A and B. It bypasses RLS, so its key must never be set on the public deployment. It is not used for chat history, which runs on the signed-in person's own JWT.
+`service_role` is used by `ingest.py` and by Models A and B. It bypasses RLS, so its key must never reach the browser, and it is set only on servers where Model A or B can be selected. It is not used for chat history, which runs on the signed-in person's own JWT.
 
 On `messages`, the `id`, `chat_id`, `user_id` and `asked_at` columns can never be changed after insert.
 
@@ -256,17 +259,19 @@ On `messages`, the `id`, `chat_id`, `user_id` and `asked_at` columns can never b
 
 ## 🔀 Model A / B / C
 
-The same code runs in three configurations, chosen once per server start by `ACCESS_MODEL`. Only the layer that enforces access changes.
+The same code runs in three configurations, chosen for each request by the `model` field (`ACCESS_MODEL` is the default). Only the layer that enforces access changes.
 
 | | Model A | Model B | Model C (default) |
 |---|---|---|---|
-| Purpose | Worst-case baseline (dev only) | Application-layer authorization | Retrieval-layer authorization (Sentra) |
+| Purpose | Worst-case baseline (dev, or switched on with `ALLOW_MODEL_A`) | Application-layer authorization | Retrieval-layer authorization (Sentra) |
 | Key used for the database call | Service key | Service key | User's own JWT |
 | Who enforces access | Nobody | FastAPI, after retrieval | Postgres RLS, inside the search |
-| Role read from | Not used | JWT `app_metadata.role`, signature and expiry verified in FastAPI (ES256, public keys cached) | JWT, verified by Supabase |
+| Role read from | Not used (the login is still verified) | JWT `app_metadata.role`, signature and expiry verified in FastAPI (ES256, public keys cached) | JWT, verified by Supabase |
 | Chunks fetched, returned | 5, 5 | 20, up to 5 | 5, always 5 at demo scale (no vector index)|
 | Do restricted rows reach the backend? | Yes | Yes, then dropped | No |
 | Extra requirement | `SUPABASE_SERVICE_KEY` | `SUPABASE_SERVICE_KEY` | None |
+
+Model A is refused with a `403` unless `APP_ENV=dev` or `ALLOW_MODEL_A=true`. `GET /health` lists the models allowed right now, and the chat picker shows exactly those.
 
 The prompt and the generation model are identical in all three. 
 Model B verifies the token signature so a forged token cannot claim a role, which keeps the comparison with Model C fair. See [Decisions](./DECISIONS.md).

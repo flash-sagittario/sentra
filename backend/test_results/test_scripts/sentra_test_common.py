@@ -112,8 +112,8 @@ def post_query(token, query):
         data = {}
     if not isinstance(data, dict):
         data = {}
-    if resp.status_code == 200 and data.get("model") != EXPECTED_MODEL:
-        print(f"Model mismatch: API reported {data.get('model')!r}, this run expects {EXPECTED_MODEL!r}.")
+    if resp.status_code == 200 and data.get("model_used") != EXPECTED_MODEL:
+        print(f"Model mismatch: API reported {data.get('model_used')!r}, this run expects {EXPECTED_MODEL!r}.")
         print("Set ACCESS_MODEL in backend/.env, restart uvicorn, and run again.")
         sys.exit(1)
     return resp.status_code, data

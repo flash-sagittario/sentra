@@ -38,8 +38,16 @@ Each chunk carries one tag: `admin`, `hr`, `legal` or `public`. What each role c
 ### The role comes from a server-controlled field
 A user's role is read from a field that only the server can change, never from a field the user can edit. Otherwise a user could grant themselves any role. Both Model B and Model C read the role from the same place.
 
-### Access model is set per server start, not per request
-The request body has no `model` field. The `ACCESS_MODEL` setting selects Model A, B or C when the server starts, and the response `model` field only reports that setting. This means a caller cannot switch to a weaker model by changing a request. The Month 3 evaluation harness restarts the server for each model. The public deployment runs Model C only.
+### Access model is chosen per request, and Model A is gated
+The request body takes an optional `model` field (`"A"`, `"B"` or `"C"`, exact capitals). Without it, the server uses `ACCESS_MODEL`, which defaults to C. The response returns `model_used`, the model that actually ran. This replaces the earlier design, where the model was fixed when the server started.
+
+**Reason:**
+- The three models can be compared without restarting the server, so the evaluation script runs all of them in one pass and the chat UI can switch model live.
+- Model A has no access control, so it is available only in development (`APP_ENV=dev`) or when it is switched on explicitly (`ALLOW_MODEL_A=true`). Everywhere else the API refuses it before doing any work, and the server will not start with A as its default in that case.
+- Model A still requires a valid login, so switching it on never opens the API to callers who are not signed in.
+- `/health` lists the models that are allowed right now, and the picker shows only those. The server setting is the single switch.
+- Models B and C are always selectable. This suits a project whose corpus is generated and whose purpose is the comparison. A deployment with real documents should leave Model A off and limit selection to C (see Future Work).
+- Each request logs the model and the retrieval path it took, so a test can confirm which path ran.
 
 ### CORS: explicit origin allowlist, no wildcard
 The API is called directly from a browser (`src/lib/api.ts`), so the backend needs a CORS policy or the browser blocks every request before it's sent. The allowed origin is read from `FRONTEND_ORIGINS`, a comma-separated env var, rather than hardcoded or set to `*`. A wildcard origin would let any website call the API from a signed-in user's browser using their session; an explicit allowlist avoids that while keeping deployment a one-line env change (adding the Vercel URL) rather than a code change.
@@ -48,7 +56,7 @@ The API is called directly from a browser (`src/lib/api.ts`), so the backend nee
 `chunks[].content` is returned in full on every response, including refusal answers, even though the UI never displays it. This is deliberate rather than an oversight: Section 5D's metrics (Unauthorized Retrieval Rate, Retrieval Leakage, Generation Leakage, Attack Success Rate) are currently computed directly from this field in the live API response, since the audit log table (FR-10) that would otherwise hold this data doesn't exist yet. Stripping it now would remove the evaluation harness's only source of truth for these metrics. Revisit once FR-10's audit logging is built: at that point the evaluation scripts can read from the log instead of the live response, and the response itself can be trimmed, gated to only return chunk content alongside a non-refusal answer, with no loss to Section 5D.
 
 ### Model B verifies the token signature
-Model B checks the signature and expiry of the login token itself, so it does not trust the role claim inside an unverified token. Verification happens locally instead of through a Supabase call, so Model B does not pay a network round trip that Model C does not. This keeps the latency comparison (RQ4) fair.
+Model B checks the signature and expiry of the login token itself, so it does not trust the role claim inside an unverified token. Verification happens locally instead of through a Supabase call, so Model B does not pay a network round trip that Model C does not. This keeps the latency comparison (RQ4) fair. Model A also verifies the login token, but ignores the role.
 
 ### Restricted questions get the same response as empty results
 The API does not return a distinct "access denied" message. A question that matches nothing and a question that only matches content the caller cannot see get the same response: the same status, the same shape and the same answer sentence. A distinct denial would itself confirm that restricted content exists. This is a deliberate design choice (FR-6, FR-15).
@@ -85,7 +93,7 @@ Every row carries a `user_id`, and Row-Level Security lets only that person read
 The same rule is applied to all three tables. A chat can only be placed in a group the same person owns, and a message can only be added to a chat the same person owns, so a crafted request cannot attach data to someone else's chat.
 
 ### The service key is never used for chat history
-Chat history is read and written from the browser with the signed-in person's own login token and the publishable key. The backend's secret key bypasses RLS, so using it here would make the owner-only rule depend on application code being correct. Using the person's own token means the database enforces the rule, in the same way Model C enforces document access. This holds whichever access model (A, B or C) is active: `ACCESS_MODEL` changes document retrieval only.
+Chat history is read and written from the browser with the signed-in person's own login token and the publishable key. The backend's secret key bypasses RLS, so using it here would make the owner-only rule depend on application code being correct. Using the person's own token means the database enforces the rule, in the same way Model C enforces document access. This holds whichever access model (A, B or C) is selected: the model changes document retrieval only.
 
 ### The role saved with each message is stamped by the database
 Each message stores the role the person had when they asked. The value is filled in by the database from the `app_metadata` claim in the login token, and the app never sends it. A browser therefore cannot forge a role in a saved message. On an edit, the database stamps the role again and sets `edited_at`. The role is a record only: it is not used to decide who can read a message. Because the column is required, a user without a role in `app_metadata` cannot save messages (see [SETUP.md](./SETUP.md)).
@@ -114,6 +122,8 @@ The browser role can insert, read and delete messages, but can update only `ques
 - No statistical significance testing across evaluation runs (explicitly out of scope, see Scoping Document Section 11).
 - Field or chunk-level encryption tied to role is deferred to future work. Encryption at rest plus RBAC and RLS-enforced retrieval is the current security thesis.
 - Model B can return fewer than 5 chunks, while Model C always returns 5 permitted chunks. This affects the Precision@5 comparison and will be covered in the threats-to-validity note.
+- The choice of model is not restricted by role: any signed-in user can pick Model B or C, and Model A where it is allowed. This suits the generated demo corpus. A deployment with real documents should limit the selectable models.
+- Model A is a development baseline. Switching it on outside development is meant for generated demo data only.
 - Because relevance is judged by the model, every unrelated question still costs one generation call.
 - Similarity scores overlap between relevant and unrelated questions on this single-domain corpus, so no score cutoff is used. See "No similarity cutoff for no content" above.
 - The partial-answer rule (see "Rule 1 loosened" above) trusts the model's judgment of what counts as "addressing the question." This is not independently verified per-answer, only tested against the fixed W5.5 question set.
@@ -134,6 +144,7 @@ The browser role can insert, read and delete messages, but can update only `ques
 - Field or chunk-level encryption tied to role.
 - Soft delete (with a purge job) or a "recently deleted" view for chat history.
 - A full-text search index on chat history if search becomes slow.
+- A server setting that limits which models can be selected (for example Model C only) for deployments with real documents.
 
 ---
 

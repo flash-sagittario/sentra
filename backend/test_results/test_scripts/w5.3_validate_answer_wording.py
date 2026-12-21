@@ -69,7 +69,7 @@ def main():
             "domain": tc.domain,
             "query": tc.query,
             "http_status": status,
-            "model": data.get("model", "") if isinstance(data, dict) else "",
+            "model": data.get("model_used", "") if isinstance(data, dict) else "",
             "result": label,
             "banned_words_found": ";".join(banned),
             "answer": answer,

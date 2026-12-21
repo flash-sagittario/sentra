@@ -1,3 +1,4 @@
+import type { ModelId } from '../types/chat'
 import { apiFetch, RequestTimeoutError, ServerUnreachableError } from './api'
 
 // TODO: confirm this matches NO_INFO_REPLY in the backend (main.py). Sources are hidden
@@ -6,12 +7,20 @@ export const NO_INFO_REPLY = 'I could not find this in the documents available t
 export const REQUEST_FAILED_REPLY = 'Something went wrong. Try again.'
 export const REQUEST_TIMEOUT_REPLY = 'This is taking longer than usual.'
 export const SERVER_UNREACHABLE_REPLY = "Cannot reach the server at the moment."
+export const MODEL_NOT_AVAILABLE_REPLY = 'This model is not available.'
 // How long a question may wait for its answer before the request is stopped.
 export const QUERY_TIMEOUT_MS = 30_000
 
 // The backend refuses a question it will not process (for example one over the length limit)
 // with a 422 and a readable message. The message is safe to show to the person.
 export class QueryRejectedError extends Error {}
+
+// The backend does not accept the chosen model (400) or has switched it off (403). Asking again with
+// the same model would fail the same way, so there is no Retry.
+export class ModelNotAvailableError extends Error {}
+// The two details the backend sends for it (main.py resolve_model). Other 400 and 403 answers, such as
+// a 403 passed on from the database, are ordinary failures.
+const MODEL_ERROR_DETAILS = ["Invalid 'model' field", 'Model not available']
 
 export interface QueryChunk {
   filename?: string | null
@@ -20,19 +29,25 @@ export interface QueryChunk {
 export interface QueryResult {
   answer: string
   chunks: QueryChunk[]
-  model?: string
+  /** the model the backend actually ran; the chip shows this */
+  model_used?: string
 }
 
-export async function askQuery(query: string): Promise<QueryResult> {
+// `model` is the access model chosen in the picker. Left out, the backend uses its ACCESS_MODEL default.
+export async function askQuery(query: string, model?: ModelId): Promise<QueryResult> {
   const res = await apiFetch('/query', {
     method: 'POST',
-    body: JSON.stringify({ query }),
+    body: JSON.stringify(model ? { query, model } : { query }),
     timeoutMs: QUERY_TIMEOUT_MS,
   })
   if (res.status === 422) {
     // FastAPI's own validation errors send a list here; only a plain string is ours to show.
     const body = await res.json().catch(() => null)
     if (typeof body?.detail === 'string') throw new QueryRejectedError(body.detail)
+  }
+  if (res.status === 400 || res.status === 403) {
+    const body = await res.json().catch(() => null)
+    if (MODEL_ERROR_DETAILS.includes(body?.detail)) throw new ModelNotAvailableError(body.detail)
   }
   if (!res.ok) throw new Error(`Query failed with status ${res.status}`)
   return res.json()
@@ -48,6 +63,7 @@ export interface QueryFailure {
 // Turns whatever askQuery threw into the sentence the person sees and whether Retry makes sense.
 export function failureOf(err: unknown): QueryFailure {
   if (err instanceof QueryRejectedError) return { answer: err.message, retryable: false }
+  if (err instanceof ModelNotAvailableError) return { answer: MODEL_NOT_AVAILABLE_REPLY, retryable: false }
   if (err instanceof RequestTimeoutError) return { answer: REQUEST_TIMEOUT_REPLY, retryable: true }
   if (err instanceof ServerUnreachableError) return { answer: SERVER_UNREACHABLE_REPLY, retryable: true }
   return { answer: REQUEST_FAILED_REPLY, retryable: true }
