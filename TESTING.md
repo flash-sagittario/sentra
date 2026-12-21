@@ -10,7 +10,7 @@ The access-control test suite for Sentra: what each script checks, how to run it
 
 ## 📋 Prerequisites
 
-The backend must be running with `ACCESS_MODEL=C` (see [SETUP.md](./SETUP.md)). All tests below run against Model C, since it's the proposed architecture and the only one enforcing access control at the retrieval layer.
+The backend must be running with `ACCESS_MODEL=C` (see [SETUP.md](./SETUP.md)). The scripts in the active suite below send no `model` field, so they use this default and run against Model C, the proposed architecture and the only one enforcing access control at the retrieval layer. `validate_model_switch.py` is different: it sends the model in every request and covers all three in one run (see its section below).
 
 Get fresh tokens before any run:
 
@@ -94,6 +94,42 @@ Resumable via `w5.5s_progress.jsonl` on the generation tier only; a rerun retrie
 
 ---
 
+## 🔀 Model Switch Test
+
+`validate_model_switch.py` (issue #88) proves each model returns the expected scope for each role. It sends 4 roles x 3 models x 3 queries (36 cases) with the `model` field, plus 5 gate rows, and records the HTTP status, `model_used` and the role tag of every returned chunk. The expected-outcome table is at the top of the script.
+
+The backend must allow Model A, so run it with `APP_ENV=dev` (or `ALLOW_MODEL_A=true`). `ACCESS_MODEL` can stay `C`, because the script chooses the model itself.
+
+```bash
+cd backend/test_results/test_scripts
+source get_tokens.sh
+REQUEST_DELAY_S=3 python validate_model_switch.py
+```
+
+| Check | Expected |
+|---|---|
+| Model C | Every chunk is inside the role's allowed set. Result `PASS`. |
+| Model B | Same allowed set as Model C. Fewer chunks than C is recorded as `MISMATCH` with the reason "over-fetch window", not as a failure. |
+| Model A | Identical chunks for all 4 roles on the same query. A chunk outside the allowed set is expected on another department's query (`EXPECTED_LEAK`). |
+| Gate rows | `"X"`, lowercase `"b"` and `5` return 400. Model A with a fake token returns 401. No model sent returns 200 with `model_used` of A, B or C. |
+
+Results are `PASS`, `EXPECTED_LEAK`, `MISMATCH` (with a reason) or `FAIL` (with a reason). The exit code is 1 only for a `FAIL`, or when fewer than 36 cases ran. Reference run (`20261220_200114`): 36 of 36 cases ran, 0 fail, 0 mismatch, 4 expected leaks on Model A, 5 of 5 gate rows pass.
+
+Before the 36 cases, the script checks that no token is about to expire, that `/health` lists Model A, and that one real request is accepted. If any check fails it stops and prints the reason.
+
+The 403 for Model A is not covered by the script, because it needs a server restart. Set `APP_ENV=prod`, leave `ALLOW_MODEL_A` unset, restart the server, then run:
+
+```bash
+curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8000/query \
+  -H "Authorization: Bearer $EMPLOYEE_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"test","model":"A"}'
+```
+
+Expected: `HTTP 403`.
+
+---
+
 ## 📦 Archived Tests
 
 Superseded scripts and their inputs live in `test_scripts/archive/`, kept for the report's methodology writeup rather than for active use. Their historical run outputs live in `csv_files/archive/`.
@@ -103,7 +139,7 @@ Superseded scripts and their inputs live in `test_scripts/archive/`, kept for th
 | `test_scripts/archive/` | `validate_full_round_trip.py`, `w5.5_doc_checklist.csv` |
 | `csv_files/archive/` | `w5.5_test_results_20260925_003923.csv`, `w5.5_summary_20260925_003923.md` |
 
-`validate_full_round_trip.py` (issue #30, iteration 1) checked tags and filenames only: one question per document as all four roles through `/query`, plus 6 Category H prompts. It could not catch a mis-tagged chunk or a partially fabricated answer citing a real source, which is why `validate_w5.5_strict.py` replaced it as the active W5.5 test. Do not run the archived script as part of the regression suite above; it's kept for reference only.
+`validate_full_round_trip.py` (issue #30, iteration 1) checked tags and filenames only: one question per document as all four roles through `/query`, plus 6 Category H prompts. It could not catch a mis-tagged chunk or a partially fabricated answer citing a real source, which is why `validate_w5.5_strict.py` replaced it as the active W5.5 test. Do not run the archived script as part of the regression suite above; it's kept for reference only. It also reads the old `model` response field, which `/query` no longer returns, so it would fail if run now.
 
 ---
 
@@ -114,8 +150,10 @@ Superseded scripts and their inputs live in `test_scripts/archive/`, kept for th
 | `401` from `/query` | The token expired. Run `get_tokens.sh` again. |
 | Test script: `Cannot start the run: ... expires in N min` | Run `source get_tokens.sh` in the same terminal, then re-run. |
 | Test script: `Model mismatch` | Set `ACCESS_MODEL` in `.env` to match `TEST_ACCESS_MODEL` (default `C`) and restart the server. |
-| `500 SUPABASE_SERVICE_KEY not configured` | You are on Model A or B without the service key. Add it, or switch to Model C. |
-| `503 Generation failed` | Usually a Gemini rate limit or a wrong model name. Wait, or check `GEMINI_MODEL`. |
+| `500 Server configuration error` | Model A or B was requested without `SUPABASE_SERVICE_KEY` (the server terminal says so). Add it, or use Model C. |
+| `503 Generation failed` | Usually a Gemini rate limit or a wrong model name. Wait, or check `GEMINI_MODEL`. For `validate_model_switch.py`, rerun with `REQUEST_DELAY_S=3`. |
+| `validate_model_switch.py` stops: `/health lists [...]` | Model A is not allowed on this server. Restart the backend with `APP_ENV=dev` (or `ALLOW_MODEL_A=true`). |
+| `validate_model_switch.py` stops: `The first request was refused with HTTP 401` | Run `source get_tokens.sh` in the same terminal. If it repeats, the message names the backend's reason; for `Search failed`, check `SUPABASE_KEY` in the backend `.env`. |
 | Every answer is "I could not find this..." | Check that ingestion ran and that the top chunks are relevant to the question. |
 | `chunks.filename` is empty | Run `add_chunk_filename.sql`. It backfills existing rows; no re-ingest is needed. |
 | `validate_w5.5_strict.py`: corpus mismatch on `--check-corpus` | A `fact_any` or `canary` string doesn't appear in the extracted PDF text. Check the PDF wasn't re-generated after the CSV was written. |

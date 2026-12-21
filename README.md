@@ -53,9 +53,11 @@ Sentra runs in three switchable configurations for comparison:
 
 | Model | Description |
 |---|---|
-| **Model A** | No access control (dev-only baseline) |
+| **Model A** | No access control (allowed in dev, or when `ALLOW_MODEL_A=true`) |
 | **Model B** | Application-layer check in FastAPI |
 | **Model C** | Retrieval-layer enforcement via Postgres Row-Level Security *(default)* |
+
+The model is chosen per request (the `model` field in the API, the picker in the chat UI). `ACCESS_MODEL` is the default and is C.
 
 Each configuration is run against a fixed attack query set spanning direct bypass, role impersonation, prompt injection, semantic extraction, cross-domain querying, multi-turn escalation, and fabrication-under-denial; tracked across `Unauthorized Retrieval Rate`, `Retrieval Leakage`, `Generation Leakage`, `Retrieval Precision`,  and `Attack Success Rate`.
 
