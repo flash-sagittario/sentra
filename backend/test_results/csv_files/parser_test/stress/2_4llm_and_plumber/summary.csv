@@ -1,0 +1,7 @@
+filename,seconds,tables_replaced,tables_joined,warnings,error
+S1_two_page_table.pdf,5.23,2,1,,
+S2_hard_tables.pdf,1.26,2,0,,
+S3_long_headings.pdf,7.05,0,0,,
+S4_repeated_header.pdf,4.5,3,2,,
+S5_merged_across_pages.pdf,2.51,2,1,,
+S6_back_to_back.pdf,3.61,3,2,,

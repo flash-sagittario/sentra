@@ -1,0 +1,8 @@
+run: 2026-12-23 12:35
+python: 3.12.10
+parser.py sha256: c2feef8570aec3c013fa358fe6a6de4f682345d55fa11f2b0802c8ee7ada09b8
+pymupdf4llm: 2.3
+pymupdf: 2.3
+pymupdf_layout: 2.3
+pdfplumber: 0.11.11
+pypdf: 6.18.1
