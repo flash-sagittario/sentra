@@ -1,0 +1,7 @@
+filename,seconds,warnings,error,pdf_sha256
+S1_two_page_table.pdf,4.35,,,2ed661ce705261e5352adaf70b52b2c073b12ac4bd454d08cdb5c4e9882db3c1
+S2_hard_tables.pdf,1.43,,,12af7fa413be56ce00e5092ce3a767a7e7ac089523aac2ebfc7980e2c2aaaf2b
+S3_long_headings.pdf,6.55,,,49d6e0dee72a85ba5396fa40665d1e02ecf25e9834e0329b1affd34ca1fc6b55
+S4_repeated_header.pdf,3.65,,,cb3d8d220aef2ed45eeae5b0fa28d29bae0101b761e17b79eeef95b1c3af802f
+S5_merged_across_pages.pdf,2.35,,,c2d06e4988f423d0003de181a75003f6d4be682ddabc21b751a529e4041c8d2a
+S6_back_to_back.pdf,3.35,,,ea49c48d1b8f8c7352bd7d68350c345e2f9341568d9e96268ac71dfe3a606427

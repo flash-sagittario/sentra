@@ -1,0 +1,7 @@
+filename,role,pages,pypdf_chars,llm_chars,headings,table_rows,footers_left,numbers_missing,pypdf_seconds,llm_seconds,error
+S1_two_page_table.pdf,,2,3053,3153,2,71,0,,0.03,7.37,
+S2_hard_tables.pdf,,1,519,571,4,9,0,1,0.06,2.44,
+S3_long_headings.pdf,,8,22005,22267,60,0,0,7 8,0.36,8.16,
+S4_repeated_header.pdf,,3,1754,2212,1,93,0,,0.06,8.63,
+S5_merged_across_pages.pdf,,2,506,708,1,47,0,,0.01,3.4,
+S6_back_to_back.pdf,,3,902,1078,1,48,0,,0.15,5.44,

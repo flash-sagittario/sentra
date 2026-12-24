@@ -72,6 +72,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   ├── main.py                       # FastAPI app: /health and /query, Model A/B/C logic
 │   ├── prompts.py                    # Builds the LLM prompt, holds the fixed no-content reply, appends sources
 │   ├── ingest.py                     # Ingestion: PDF -> chunks -> embeddings -> Supabase
+│   ├── parser.py                     # PDF to Markdown: PyMuPDF4LLM text, pdfplumber tables
 │   ├── requirements.txt              # Python dependencies (pinned)
 │   ├── corpus_manifest.csv           # Doc metadata: filename, doc_id, department, sensitivity_level, title
 │   ├── corpus/                       # Source documents (PDF) before ingestion
@@ -82,12 +83,29 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── rls_chunks_policy.sql     #   4. Row-Level Security policy (Model C)
 │   │   └── chat_history.sql          #   5. chat_groups, chats and messages, owner-only RLS, triggers, list_chats
 │   └── test_results/
-│       ├── csv_files/                # Test run outputs (CSV and summary .md per run)
+│       ├── csv_files/                          # Test run outputs (CSV and summary .md per run)
+│       │   ├── parser_test/                    # Parser test results
+│       │   │   ├── corpus/                     # Results for the 30 corpus PDFs
+│       │   │   │   ├── 1_pypdf_vs_4llm/
+│       │   │   │   ├── 2_4llm_and_plumber/
+│       │   │   │   └── 3_final_parser/
+│       │   │   ├── stress/                      # Results for S1 to S6
+│       │   │   │   ├── 1_pypdf_vs_4llm/
+│       │   │   │   ├── 2_4llm_and_plumber/
+│       │   │   │   └── 3_final_parser/
+│       │   │   ├── README.md                    # Parser decision and limits
+│       │   │   └── COMPARISON.md                # What each method fixed
 │       │   └── ...
-│       └── test_scripts/             # Test runners
-│           ├── get_tokens.sh         # Fetches fresh JWTs for all 4 test roles
-│           ├── sentra_test_common.py # Section 5A matrix, token checks, retries, output writing
-│           ├── validate_model_switch.py # 4 roles x 3 models x 3 queries, plus gate rows
+│       └── test_scripts/                        # Test runners
+│           ├── parser_test/                     # Parser test scripts
+│           │   ├── stress/                      # S1 to S6 stress PDFs
+│           │   ├── run_pypdf_and_4llm.py
+│           │   ├── run_4llm_and_plumber.py
+│           │   ├── run_final_parser.py          # Runs parser.py to fix leftover typo
+│           │   └── shared_paths.py              # Folder paths used by the scripts
+│           ├── get_tokens.sh                    # Fetches fresh JWTs for all 4 test roles
+│           ├── sentra_test_common.py            # Section 5A matrix, token checks, retries, output writing
+│           ├── validate_model_switch.py         # 4 roles x 3 models x 3 queries, plus gate rows
 │           └── ...
 ├── docs/
 │   ├── Scoping_Document.pdf

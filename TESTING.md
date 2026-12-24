@@ -4,7 +4,7 @@
 
 # 🧪 Testing Guide
 
-The access-control test suite for Sentra: what each script checks, how to run it, expected results, and what to do when something fails.
+The access-control test suite for Sentra: what each script checks, how to run it, expected results, and what to do when something fails. The [Parser Tests](#-parser-tests) section covers PDF parsing and is run separately.
 
 ---
 
@@ -127,6 +127,88 @@ curl -s -w " HTTP %{http_code}\n" -X POST http://localhost:8000/query \
 ```
 
 Expected: `HTTP 403`.
+
+---
+
+## 📄 Parser Tests
+
+These tests check how PDFs are turned into Markdown. They compare three methods (pypdf as the baseline, PyMuPDF4LLM alone, and PyMuPDF4LLM with pdfplumber) against the final `parser.py`. 
+`parser.py` fixes the table, merged-cell, hyphen and heading problems found in testing, but not everything (see [Known limitations](#known-limitations)).
+
+No running server, tokens, Supabase or Gemini calls are needed.
+
+**Reference:** [Parser README](./backend/test_results/csv_files/parser_test/README.md) (parser decision and limits) · [Parser comparison](./backend/test_results/csv_files/parser_test/COMPARISON.md) (what each method fixed)
+
+### Files needed
+
+| Path (from `backend/`) | Contents |
+|---|---|
+| `parser.py` | The final parser |
+| `corpus/` | The 30 corpus PDFs |
+| `test_results/test_scripts/parser_test/` | The test scripts |
+| `test_results/test_scripts/parser_test/stress/` | The S1 to S6 stress PDFs |
+| `test_results/csv_files/parser_test/` | Results, in `corpus/` and `stress/` |
+
+The scripts find these folders by name, so keep the names as shown.
+
+| Script | What it does |
+|---|---|
+| `run_pypdf_and_4llm.py` | Runs pypdf and PyMuPDF4LLM. Separate result for comparison. |
+| `run_4llm_and_plumber.py` | Runs PyMuPDF4LLM and pdfplumber together. |
+| `run_final_parser.py` | Runs `parser.py`. Records PDF hashes, package versions and the `parser.py` hash |
+| `shared_paths.py` | Holds the shared folder paths. Do not run it; keep it beside the others |
+
+The script skips files that already have results.
+
+### Steps
+
+Run all commands in Git Bash, from `backend/`, in the same terminal.
+
+| Step | Command | Expected result |
+|---|---|---|
+| 1. Create the venv | `python -m venv .venv-parser` | A `.venv-parser/` folder |
+| 2. Activate it | `source .venv-parser/Scripts/activate` | Prompt shows `(.venv-parser)` |
+| 3. Install packages | `python -m pip install pymupdf4llm==2.3 pymupdf==2.3 pymupdf_layout==2.3 pdfplumber==0.11.11 pypdf` | Install succeeds |
+| 4. Set the script folder | `T=test_results/test_scripts/parser_test` | No output |
+| 5. Baseline, corpus | `python $T/run_pypdf_and_4llm.py corpus` | `done`, or `already has results, skipped` |
+| 6. Baseline, stress | `python $T/run_pypdf_and_4llm.py stress` | Same as step 5 |
+| 7. Earlier method, corpus | `python $T/run_4llm_and_plumber.py corpus` | Same as step 5 |
+| 8. Earlier method, stress | `python $T/run_4llm_and_plumber.py stress` | Same as step 5 |
+| 9. Final parser, corpus | `python $T/run_final_parser.py corpus` | 30 files `done` |
+| 10. Final parser, stress | `python $T/run_final_parser.py stress` | 6 files `done` |
+| 11. Leave the venv | `deactivate` | Prompt returns to normal |
+| 12. Delete the venv | `rm -rf .venv-parser` | Folder removed. Skip this if you plan to run the tests again |
+
+On Linux or macOS, activate with `source .venv-parser/bin/activate`.
+
+> ⚠️ `run_final_parser.py` overwrites `3_final_parser/` on every run. The other two keep existing results unless you add `--force`. Commit or copy any results you want to keep as evidence first.
+
+### Results
+
+| Folder (inside `corpus/` or `stress/`) | Contents |
+|---|---|
+| `1_pypdf_vs_4llm/` | `.pypdf.txt`, `.llm.md`, `summary.csv` |
+| `2_4llm_and_plumber/` | `.4llm_plumber.md`, `summary.csv` |
+| `3_final_parser/` | `.parser.md`, `summary.csv`, `run_info.txt` |
+
+### What to check in `stress/3_final_parser/`
+
+| File | Expected |
+|---|---|
+| S1, S4 | One table each |
+| S2 | Merged and wrapped cells are correct |
+| S3 | Heading levels follow the section numbers |
+| S5 | `Engineering` in every row |
+| S6 | Two separate tables |
+
+The earlier method is expected to fail S5 (blank cells on page 2) and S6 (two tables merged).
+
+### Known limitations
+
+- The borderless table in S2 is flattened into one line.
+- A sentence cut by a page break can become two paragraphs (E1, H2, S3).
+- Empty bullets remain in E6, and clause numbers in L4 also appear as bullets.
+- Partly scanned PDFs and multi-column pages are not handled.
 
 ---
 

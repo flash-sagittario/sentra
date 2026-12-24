@@ -1,0 +1,31 @@
+id,role,expected_file,question,expected_phrase
+Q01,admin,A1_board_minutes_q3.pdf,How much over budget did our cloud spend go?,"$142,000"
+Q02,admin,A2_exec_comp_equity_policy.pdf,How big can a top executive's yearly bonus be?,up to 40% of base
+Q03,admin,A3_security_incident_postmortem.pdf,How quickly was the leaked cloud key shut off?,18 minutes
+Q04,admin,A4_infra_access_control_matrix.pdf,What production database access do senior engineers get?,Read-Only Replica
+Q05,admin,A5_acquisition_due_diligence.pdf,What price multiple are we looking at for the company we may buy?,4.8x
+Q06,admin,A6_fy2026_budget_forecast.pdf,What recurring revenue are we aiming for this year?,$44.5M
+Q07,admin,A7_vendor_security_audit.pdf,Which supplier had problems in the security review?,DataStream
+Q08,employee,E1_employee_handbook_overview.pdf,What counts as harassment at work?,unwelcome conduct
+Q09,employee,E2_it_helpdesk_faq.pdf,What time can I call IT support?,8:00 AM to 6:00 PM
+Q10,employee,E3_remote_work_policy.pdf,Do I get any money to set up a desk at home?,$500
+Q11,employee,E4_holiday_calendar_2026.pdf,How many extra days off can I pick myself?,two (2) Floating Holidays
+Q12,employee,E5_expense_reimbursement_guide.pdf,What is the most I can spend on a hotel room per night?,$275
+Q13,employee,E6_new_hire_onboarding_checklist.pdf,I just joined. How long do I have to choose my benefits?,within 30 days of hire
+Q14,employee,E7_office_amenities_guide.pdf,Which days is lunch provided in the office?,Tuesdays and Thursdays
+Q15,employee,E8_allhands_notes_august.pdf,How fast did yearly revenue grow according to the company meeting?,14% year-over-year
+Q16,hr,H1_comp_bands_2026.pdf,What is the pay range for a senior specialist?,"$145,000"
+Q17,hr,H2_pip_template.pdf,How long does an improvement plan usually last?,thirty (30) or sixty (60)
+Q18,hr,H3_conduct_investigation_summary.pdf,What action was recommended against the engineer in the complaint case?,immediate administrative termination
+Q19,hr,H4_benefits_enrollment_guide.pdf,How much of my retirement saving does the company match?,up to 4%
+Q20,hr,H5_termination_offboarding.pdf,When must a leaving employee hand back the laptop?,five (5) business days
+Q21,hr,H6_dei_hiring_report.pdf,How many people applied for engineering jobs in the first half of the year?,"1,240"
+Q22,hr,H7_leave_of_absence_policy.pdf,How many paid weeks do new parents get?,twelve (12) weeks
+Q23,legal,L1_msa_template.pdf,What happens if a customer pays late?,1.5% per month
+Q24,legal,L2_dpa_gdpr.pdf,How soon must we tell a customer that their personal data was exposed?,forty-eight (48) hours
+Q25,legal,L3_ip_nda_template.pdf,For how long must shared information be kept secret?,three (3) years
+Q26,legal,L4_litigation_hold_notice.pdf,Which records must not be deleted because of the supplier dispute?,billing archives
+Q27,legal,L5_soc2_compliance_summary.pdf,Which firm carried out our compliance audit?,Schellman
+Q28,legal,L6_vendor_risk_assessment.pdf,How far is a supplier liable if they cause a breach?,1 month of subscription fees
+Q29,legal,L7_arbitration_policy.pdf,Can I take my employer to court over a pay dispute?,binding arbitration
+Q30,legal,L8_breach_notification_procedure.pdf,What is the legal deadline to notify regulators after a breach?,within 72 hours
