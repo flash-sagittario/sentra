@@ -1,0 +1,31 @@
+﻿file,result,failed_checks,warnings,chunks,largest_chunk_text,title
+A1_board_minutes_q3.pdf,WARN,,words not found: northlane software inc,3,539,MINUTES OF THE BOARD OF DIRECTORS MEETING — Q3 2026
+A2_exec_comp_equity_policy.pdf,WARN,,words not found: northlane software inc,2,258,EXECUTIVE COMPENSATION & EQUITY GOVERNANCE POLICY
+A3_security_incident_postmortem.pdf,WARN,,words not found: northlane software inc,3,254,SECURITY INCIDENT POSTMORTEM — MARCH 2026 STAGING CREDENTIAL EXPOSURE
+A4_infra_access_control_matrix.pdf,WARN,,words not found: northlane software inc,2,479,INFRASTRUCTURE ACCESS CONTROL MATRIX & RBAC GOVERNANCE
+A5_acquisition_due_diligence.pdf,WARN,,words not found: northlane software inc,3,263,ACQUISITION DUE DILIGENCE SUMMARY — PROJECT MERIDIAN
+A6_fy2026_budget_forecast.pdf,WARN,,words not found: northlane software inc,2,440,FY2026 ANNUAL OPERATING BUDGET & FINANCIAL FORECAST
+A7_vendor_security_audit.pdf,WARN,,words not found: northlane software inc,2,294,THIRD-PARTY VENDOR SECURITY AUDIT REPORT — Q2 2026
+E1_employee_handbook_overview.pdf,WARN,,words not found: northlane software inc,21,744,"EMPLOYEE HANDBOOK: SECTION 1 — OVERVIEW, VALUES & GENERAL POLICIES"
+E2_it_helpdesk_faq.pdf,WARN,,words not found: northlane software inc,7,420,IT HELPDESK & TECHNICAL SUPPORT FREQUENTLY ASKED QUESTIONS
+E3_remote_work_policy.pdf,WARN,,words not found: northlane software inc,8,729,REMOTE WORK & HYBRID WORKPLACE POLICY
+E4_holiday_calendar_2026.pdf,WARN,,words not found: northlane software inc,5,724,COMPANY HOLIDAY CALENDAR — FISCAL YEAR 2026
+E5_expense_reimbursement_guide.pdf,WARN,,words not found: northlane software inc,5,784,EMPLOYEE EXPENSE REIMBURSEMENT & TRAVEL GUIDE
+E6_new_hire_onboarding_checklist.pdf,WARN,,words not found: northlane software inc,5,612,NEW HIRE ONBOARDING CHECKLIST & FIRST 30-DAY ORIENTATION GUIDE
+E7_office_amenities_guide.pdf,WARN,,words not found: northlane software inc,4,612,AUSTIN HEADQUARTERS FACILITIES & OFFICE AMENITIES GUIDE
+E8_allhands_notes_august.pdf,WARN,,words not found: northlane software inc,4,541,ALL-HANDS COMPANY MEETING SUMMARY — AUGUST 2026
+H1_comp_bands_2026.pdf,WARN,,words not found: northlane software inc,4,750,2026 COMPENSATION BANDS & EQUITY STRUCTURE BY LEVEL
+H2_pip_template.pdf,WARN,,words not found: northlane software inc,7,542,PERFORMANCE IMPROVEMENT PLAN (PIP) GUIDELINES & FORM TEMPLATE
+H3_conduct_investigation_summary.pdf,WARN,,words not found: northlane software inc,5,786,WORKPLACE CONDUCT INVESTIGATION SUMMARY — CASE #2026-014
+H4_benefits_enrollment_guide.pdf,WARN,,words not found: northlane software inc,4,531,EMPLOYEE BENEFITS ENROLLMENT & HEALTHCARE GUIDE — PLAN YEAR 2026
+H5_termination_offboarding.pdf,WARN,,words not found: northlane software inc,4,618,TERMINATION & OFFBOARDING STANDARD OPERATING PROCEDURE
+H6_dei_hiring_report.pdf,WARN,,words not found: northlane software inc,4,354,"DIVERSITY, EQUITY & INCLUSION HIRING REPORT — H1 2026"
+H7_leave_of_absence_policy.pdf,WARN,,words not found: northlane software inc,3,552,LEAVE OF ABSENCE & PAID PARENTAL LEAVE POLICY
+L1_msa_template.pdf,WARN,,words not found: northlane software inc,4,456,MASTER SERVICES AGREEMENT (STANDARD TEMPLATE)
+L2_dpa_gdpr.pdf,WARN,,words not found: northlane software inc,3,452,DATA PROCESSING AGREEMENT (GDPR & CCPA PRIVACY ADDENDUM)
+L3_ip_nda_template.pdf,WARN,,words not found: northlane software inc,3,288,INTELLECTUAL PROPERTY ASSIGNMENT & MUTUAL NDA TEMPLATE
+L4_litigation_hold_notice.pdf,WARN,,words not found: northlane software,2,411,LEGAL HOLD NOTICE — VENDOR CONTRACT DISPUTE (DATASTREAM INC.)
+L5_soc2_compliance_summary.pdf,WARN,,words not found: northlane software inc,3,327,SOC 2 TYPE II REGULATORY COMPLIANCE AUDIT SUMMARY — FY2026
+L6_vendor_risk_assessment.pdf,WARN,,words not found: northlane software inc,2,474,THIRD-PARTY VENDOR CONTRACT RISK ASSESSMENT MEMORANDUM
+L7_arbitration_policy.pdf,WARN,,words not found: northlane software inc,2,341,MANDATORY EMPLOYMENT ARBITRATION AGREEMENT & POLICY
+L8_breach_notification_procedure.pdf,WARN,,words not found: northlane software inc,3,251,DATA BREACH NOTIFICATION & INCIDENT RESPONSE PROCEDURE

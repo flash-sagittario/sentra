@@ -1,0 +1,101 @@
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY
+
+|Document ID|PRO-T4-2026|
+|---|---|
+|Effective Date|May 1, 2026|
+|Document Owner|Marcus Feld (CFO) & Sam Okafor (Director of Security)|
+|Approved By|Jordan Reyes (General Counsel)|
+|Classification|Internal / Confidential|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+1.1. The schedule below catalogs forty-five (45) approved third-party vendors, cloud infrastructure providers, and operational service partners engaged by Northlane Software Inc. for fiscal year 2026. All vendors listed herein have undergone baseline financial verification overseen by Marcus Feld, CFO, and information security risk scoring managed by Sam Okafor, Director of Security. Column headers repeat automatically on each continuation page to maintain readability during audit reviews.
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-001|CloudCore AWS Services|Infrastructure|Tier 1|Net-30|Active|
+|VND-002|Okta Identity Systems|Security / SSO|Tier 1|Net-30|Active|
+|VND-003|CrowdStrike Endpoint|Security / EDR|Tier 1|Net-30|Active|
+|VND-004|Snowflake Analytics|Data Warehouse|Tier 1|Net-30|Active|
+|VND-005|Datadog Telemetry|Observability|Tier 1|Net-30|Active|
+|VND-006|PagerDuty On-Call|Incident Mgmt|Tier 2|Net-30|Active|
+|VND-007|Slack Enterprise Grid|Collaboration|Tier 1|Net-30|Active|
+|VND-008|Jamf MDM Platform|Device Mgmt|Tier 2|Net-30|Active|
+|VND-009|GitHub Enterprise|Source Control|Tier 1|Net-30|Active|
+|VND-010|Terraform Cloud|IaC Automation|Tier 2|Net-30|Active|
+|VND-011|Stripe Billing|Payments|Tier 1|Net-15|Active|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-012|Rippling HRIS|HR & Payroll|Tier 1|Net-15|Active|
+|VND-013|Greenhouse ATS|Recruiting|Tier 2|Net-30|Active|
+|VND-014|DocuSign CLM|Legal / eSign|Tier 2|Net-30|Active|
+|VND-015|Zendesk Support|Customer Ops|Tier 2|Net-30|Active|
+|VND-016|HubSpot CRM|Sales / GTM|Tier 2|Net-30|Active|
+|VND-017|Radford Data Benchmarks|Compensation|Tier 3|Net-30|Active|
+|VND-018|Pave Equity Analytics|Compensation|Tier 3|Net-30|Active|
+|VND-019|Vanta Compliance|GRC / SOC 2|Tier 2|Net-30|Active|
+|VND-020|Ironclad Contracts|Legal Tech|Tier 2|Net-30|Active|
+|VND-021|Snyk Code Security|AppSec|Tier 2|Net-30|Active|
+|VND-022|Cloudflare Edge|CDN / WAF|Tier 1|Net-30|Active|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-023|SendGrid Mail Relay|Transact Email|Tier 2|Net-30|Active|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-024|Apex Regional Logistics — SPECIAL AUDIT NOTE: Vendor code VND-024 receives Net-90 terms. Extended payment terms were authorized jointly by Marcus Feld (CFO) and Jordan Reyes (General Counsel) under Addendum B executed on February 18, 2026, covering bulk hardware freight staging, climate-controlled warehouse storage for replacement Dell XPS engineering workstations, quarterly cross-site pallet transfers between the Austin HQ facility and regional onboarding hubs, reverse logistics for end-of-life MacBook Pro 36-month refresh cycles, certified hard-drive degaussing chain-of-custody verification, and emergency overnight courier dispatches for Severity 1 hardware replacements. All shipments exceeding $10,000 declared value require secondary freight insurance certificates, tamper-evident security seals logged prior to departure, GPS transit telemetry retention for ninety days, and signed receiving manifests countersigned by authorized Workplace Operations personnel. Any billing discrepancies must be formally disputed in writing within twenty business days of invoice receipt.|Facilities & Freight|Tier 3|Net-90|Active|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-025|CleanCut Shredding Co.|Document Disposal|Tier 3|Net-30|Active|
+|VND-026|LoneStar HVAC Maint.|Facilities|Tier 3|Net-30|Active|
+|VND-027|Austin Metro Fiber|Network Transit|Tier 1|Net-30|Active|
+|VND-028|Verizon Backup LTE|Failover Net|Tier 2|Net-30|Active|
+|VND-029|Figma Enterprise|Product Design|Tier 2|Net-30|Active|
+|VND-030|Linear Issue Tracker|Engineering Ops|Tier 2|Net-30|Active|
+|VND-031|Notion Knowledge Base|Documentation|Tier 2|Net-30|Active|
+|VND-032|Zoom Video Comm.|Conferencing|Tier 2|Net-30|Active|
+|VND-033|Loom Async Video|Collaboration|Tier 3|Net-30|Active|
+|VND-034|Sentry Error Tracking|Observability|Tier 2|Net-30|Active|
+|VND-035|LaunchDarkly Flags|Release Mgmt|Tier 2|Net-30|Active|
+
+-----
+
+NORTHLANE SOFTWARE INC. APPROVED VENDOR & SUBPROCESSOR COMPLIANCE REGISTRY > 1.0 REGISTRY OVERVIEW & AUDIT SCOPE
+
+|Code|Vendor Name & Notes|Category|Risk Tier|Terms|Status|
+|---|---|---|---|---|---|
+|VND-036|Retool Internal Apps|Ops Tooling|Tier 2|Net-30|Active|
+|VND-037|Segment CDP|Data Routing|Tier 2|Net-30|Active|
+|VND-038|Fivetran Connectors|Data Ingestion|Tier 1|Net-30|Active|
+|VND-039|dbt Cloud Transform|Data Pipeline|Tier 2|Net-30|Active|
+|VND-040|Hightouch Reverse ETL|Data Activation|Tier 2|Net-30|Active|
+|VND-041|Brex Corporate Card|Finance / Spend|Tier 1|Net-15|Active|
+|VND-042|Navan Travel Mgmt|Corporate Travel|Tier 3|Net-30|Active|
+|VND-043|Aon Cyber Insurance|Risk Transfer|Tier 1|Annual|Active|
+|VND-044|Wilson Sonsini LLP|Outside Counsel|Tier 2|Net-45|Active|
+|VND-045|Coalfire Audit Partners|SOC 2 Auditor|Tier 1|Net-30|Active|

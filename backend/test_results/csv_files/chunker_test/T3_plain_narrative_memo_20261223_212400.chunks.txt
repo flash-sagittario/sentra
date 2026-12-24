@@ -1,0 +1,40 @@
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+|Document ID|MEM-T3-2026|
+|---|---|
+|Effective Date|April 10, 2026|
+|Document Owner|Priya Nathan, VP of Engineering|
+|Approved By|Marcus Feld (CFO)|
+|Classification|Internal / Confidential|
+
+This memorandum summarizes the upcoming infrastructure maintenance cycle and office continuity preparations scheduled across Northlane Software Inc. facilities for the second quarter of 2026. Over the past two quarters, our Austin headquarters and distributed engineering teams have supported steady customer growth on the Northlane Insights platform, requiring upgraded cooling capacity, redundant network transit, and stricter preventive maintenance schedules for all on-premise test hardware and server closets.
+
+-----
+
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+During the weekend of May 16 through May 17, 2026, facilities engineers will perform a scheduled load-transfer exercise on the primary electrical switchgear feeding the third-floor network core. No customer-facing production traffic runs from the Austin office, so enterprise SLAs remain unaffected, though internal VPN relays and staging lab clusters housed locally will experience brief failover transitions lasting less than forty-five seconds.
+
+-----
+
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+As part of our environmental sustainability review overseen by Marcus Feld and the workplace operations group, Northlane transitioned its standby power fuel supply late last year. For operational and vendor inspection records, the backup generator runs on B20 biodiesel. Fuel quality sampling and tank level telemetry checks are conducted monthly by our licensed mechanical contractor to prevent microbial contamination and guarantee immediate cold-start reliability during summer grid advisories.
+
+-----
+
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+Engineering leads and IT support personnel coordinated with Sam Okafor to verify that uninterruptible power supply (UPS) battery banks in the telecommunications riser maintain sufficient runtime to bridge the transfer interval cleanly. Replacement lithium-iron-phosphate modules were installed during the January maintenance window, extending full-load bridge capacity from twelve minutes to twenty-eight minutes under peak office occupancy.
+
+-----
+
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+Remote employees connecting to internal code repositories or staging dashboards during the Saturday morning maintenance window should expect minor re-authentication prompts through Okta Single Sign-On once secondary network routing stabilizes. Automated health checks managed by the Site Reliability team will post real-time completion updates inside the #it-helpdesk Slack channel until all local circuits return to normal utility power.
+
+-----
+
+NORTHLANE SOFTWARE INC. INTERNAL OPERATIONAL MEMORANDUM: FACILITIES & INFRASTRUCTURE UPDATE
+
+Please note that this memorandum is distributed solely for internal operational awareness and does not constitute an express or implied employment contract or modify existing at-will employment arrangements. Any questions regarding scheduling conflicts, hardware access during the maintenance window, or vendor escorts should be submitted through the internal helpdesk portal prior to May 8, 2026.
