@@ -18,7 +18,7 @@ An experimental, role-gated Retrieval-Augmented Generation (RAG) framework evalu
 | Backend Framework | FastAPI | 0.141.1 |
 | Server | Uvicorn | 0.52.4 |
 | Text Splitting | langchain-text-splitters (RecursiveCharacterTextSplitter) | 1.1.2 |
-| PDF Parsing | pypdf (PdfReader, used directly) | 6.18.1 |
+| PDF Parsing | PyMuPDF4LLM (text, headings) + pdfplumber (bordered tables) | 2.3, 0.11.11 |
 | Vector Database | Supabase (Postgres + pgvector) | pgvector 0.8.2, supabase-py 2.31.0 |
 | Authentication | Supabase Auth (JWT) | supabase-auth 2.31.0 |
 | Embeddings | gemini-embedding-001, truncated to 768 dims via MRL | google-genai 2.23.0 |  
@@ -130,5 +130,15 @@ Use these seeded accounts to test role-based access locally:
 | [🏗️ Architecture](./ARCHITECTURE.md) | Project structure, pipeline status, query flow, database schema, Model A/B/C comparison, and test structure. |
 | [🧪 Testing](./TESTING.md) | The full test suite: what each script checks, how to run it, expected results, and the archived iteration. |
 | [📝 Decisions](./DECISIONS.md) | Design rationale, deviations from the scoping document, known limitations, and future work. |
+
+---
+
+## ⚖️ License
+
+Sentra is licensed under [AGPL-3.0](./LICENSE). Copyright (c) 2026 [`flash-sagittario`].
+
+You may use, change and share it. AGPL-3.0 applies to PyMuPDF and its related packages. If you distribute this application with them, or offer it to users over a network, you must meet the AGPL-3.0 terms for the combined work, including making its source code available.
+
+> PDF parsing uses PyMuPDF, PyMuPDF4LLM and pymupdf_layout (AGPL-3.0) and pdfplumber (MIT).
 
 ---
