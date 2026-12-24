@@ -3,8 +3,8 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from supabase import create_client
-from pypdf import PdfReader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from chunker import chunk_markdown
+from parser import parse_pdf
 
 load_dotenv()
 
@@ -15,8 +15,7 @@ def load_doc(path):
     # PDF only (Scoping Document FR-8). Other formats are future work.
     if not path.lower().endswith(".pdf"):
         raise ValueError("only PDF files are supported (FR-8)")
-    reader = PdfReader(path)
-    return [page.extract_text() or "" for page in reader.pages]
+    return parse_pdf(path)
 
 def embed_chunk(text):
     result = client.models.embed_content(
@@ -26,7 +25,6 @@ def embed_chunk(text):
     )
     return result.embeddings[0].values
 
-splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100)
 manifest = list(csv.DictReader(open("corpus_manifest.csv")))
 
 for row in manifest:
@@ -44,31 +42,41 @@ for row in manifest:
 
     # Load the file; on failure, log and move on instead of crashing the whole run
     try:
-        pages = load_doc(filepath)
+        full_text, warnings = load_doc(filepath)
     except Exception as e:
         print(f"  !! FAILED to load {filename}: {e}")
         continue
+    for warning in warnings:
+        print(f"  ?? {warning}")
 
-    full_text = "\n".join(pages)
-
-    # Insert the document row, capture the generated id
-    doc_insert = supabase.table("documents").insert({
-        "filename": filename,
-        "role": role
-    }).execute()
-    document_id = doc_insert.data[0]["id"]
-
-    # Chunk and embed
-    chunks = splitter.split_text(full_text)
-    for chunk_text in chunks:
-        vector = embed_chunk(chunk_text)
-        supabase.table("chunks").insert({
-            "document_id": document_id,
+    document_id = None
+    try:
+        # Insert the document row, capture the generated id
+        doc_insert = supabase.table("documents").insert({
             "filename": filename,
-            "content": chunk_text,
-            "role": role,
-            "embedding": vector
+            "role": role
         }).execute()
+        document_id = doc_insert.data[0]["id"]
+
+        # Chunk and embed
+        chunks = chunk_markdown(full_text)
+        for chunk_text in chunks:
+            vector = embed_chunk(chunk_text)
+            supabase.table("chunks").insert({
+                "document_id": document_id,
+                "filename": filename,
+                "content": chunk_text,
+                "role": role,
+                "embedding": vector,
+                "embedding_model": "gemini-embedding-001"
+            }).execute()
+    except Exception as e:
+        print(f"  !! FAILED to ingest {filename}: {e}")
+        # Remove the partial document so the next run retries it
+        if document_id is not None:
+            supabase.table("chunks").delete().eq("document_id", document_id).execute()
+            supabase.table("documents").delete().eq("id", document_id).execute()
+        continue
 
     print(f"  -> {len(chunks)} chunks inserted")
 
