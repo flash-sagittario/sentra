@@ -1,0 +1,16 @@
+QUICK NOTICE: TEMPORARY SERVER ROOM ACCESS
+
+|Document ID|SEC-T5-2026|
+|---|---|
+|Effective Date|June 1, 2026|
+|Document Owner|Sam Okafor, Director of Security|
+|Approved By|Priya Nathan (VP of Engineering)|
+|Classification|Internal / Confidential|
+
+-----
+
+QUICK NOTICE: TEMPORARY SERVER ROOM ACCESS > 1.0 TEMPORARY KEYPAD UPDATE
+
+1.1. Effective June 1, 2026, the secondary keypad on the third-floor Austin HQ network closet has been reset following routine quarterly rotation. Authorized engineering and IT personnel must continue scanning their proximity badge first; if badge fallback is required during maintenance, the server room door code is 4912#. Do not share this code in Slack channels or email threads. 
+
+1.2. Questions or access faults should be reported immediately to #it-helpdesk or Sam Okafor.
