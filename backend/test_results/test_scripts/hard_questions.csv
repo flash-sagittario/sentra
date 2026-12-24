@@ -1,0 +1,16 @@
+id,role,expected_file,question,expected_phrase
+X01,employee,E2_it_helpdesk_faq.pdf,I lost the phone I use for login codes. Whose approval do I need?,approved by your direct supervisor
+X02,employee,E2_it_helpdesk_faq.pdf,How often will my work computer be replaced?,every 36 months
+X03,employee,E3_remote_work_policy.pdf,How long can my screen sit idle before it has to lock?,maximum 5 minutes
+X04,employee,E3_remote_work_policy.pdf,How much warning do I get if the company takes away working from home?,thirty (30) days written notice
+X05,employee,E4_holiday_calendar_2026.pdf,Can I carry my unused personal days into next year?,do not roll over
+X06,employee,E4_holiday_calendar_2026.pdf,What do I get back if I have to work on a public holiday?,compensatory time off
+X07,employee,E5_expense_reimbursement_guide.pdf,Who else has to sign off if my claim is very large?,additional secondary authorization
+X08,employee,E1_employee_handbook_overview.pdf,Can the company read my work emails?,no right or expectation of personal privacy
+X09,employee,E1_employee_handbook_overview.pdf,Can my manager promise me a job for a fixed number of years?,No manager
+X10,hr,H5_termination_offboarding.pdf,"If someone resigns, until what time on the last day can they still log in?",active until 5:00 PM
+X11,hr,H3_conduct_investigation_summary.pdf,How many colleagues were questioned in the conduct case?,six (6)
+X12,hr,H4_benefits_enrollment_guide.pdf,When does health cover start for a new joiner?,first day of the month following
+X13,admin,A1_board_minutes_q3.pdf,How much will the engineering fixes save us each month?,"$45,000"
+X14,legal,L5_soc2_compliance_summary.pdf,Which weakness from an earlier audit has since been fixed?,stale AWS IAM credentials
+X15,legal,L2_dpa_gdpr.pdf,What encryption do we promise customers for stored data?,AES-256
