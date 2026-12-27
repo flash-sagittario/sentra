@@ -51,28 +51,36 @@ def build_prompt(question: str, chunks: list[dict]) -> str:
     )
 
 
-def append_sources(answer: str, chunks: list[dict]) -> str:
-    """Remove the USED line and add source filenames, written by code, not by Gemini.
+def cited_filenames(answer: str, chunks: list[dict]) -> list[str]:
+    """Filenames the answer relied on, read from the model's USED line.
 
-    Only the documents the model says it used are listed. If the USED line
-    is missing or unreadable, fall back to listing every retrieved file.
+    No files for the no-info reply or "USED: none". If the USED line is missing or
+    unreadable, fall back to every retrieved file.
     """
     if NO_INFO_REPLY in answer or not chunks:
-        return answer
+        return []
 
     match = USED_RE.search(answer)
-    clean = USED_RE.sub("", answer).strip()
-
     names = []
     if match:
         value = match.group(1).strip().lower()
         if value == "none":
-            return clean
+            return []
         numbers = {int(n) for n in re.findall(r"\d+", value)}
         names = sorted(
             {chunks[n - 1].get("filename") or "unknown" for n in numbers if 1 <= n <= len(chunks)}
         )
 
+    return names or sorted({c.get("filename") or "unknown" for c in chunks})
+
+
+def append_sources(answer: str, chunks: list[dict]) -> str:
+    """Remove the USED line and add source filenames, written by code, not by Gemini."""
+    if NO_INFO_REPLY in answer or not chunks:
+        return answer
+
+    clean = USED_RE.sub("", answer).strip()
+    names = cited_filenames(answer, chunks)
     if not names:
-        names = sorted({c.get("filename") or "unknown" for c in chunks})
+        return clean
     return f"{clean}\n\nSources: {', '.join(names)}"
