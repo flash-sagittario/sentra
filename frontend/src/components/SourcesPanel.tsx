@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import FileName from './FileName'
 import Icon from './Icon'
-import { fileMeta, filterFiles, filterRefs, SOURCES_PANEL_ID, type SourceRef } from '../lib/sources'
+import { fileMeta, filterFiles, filterRefs, canView, SOURCES_PANEL_ID, type SourceRef } from '../lib/sources'
+import type { AccessLevel } from '../types/chat'
 
 type Page = { name: 'main' } | { name: 'files' } | { name: 'file'; filename: string }
 
@@ -30,6 +31,8 @@ interface Props {
   chatKey: string | number
   /** set when an answer's "N references" button is clicked; a new object for every click */
   reveal: { messageId: string } | null
+  /** set when an access pill is clicked; a new object for every click */
+  viewable: { level: AccessLevel } | null
   /** the navbar button, so focus goes back to it when the panel closes from inside */
   toggleRef: RefObject<HTMLButtonElement | null>
   /** a question was clicked: scroll the chat to it */
@@ -40,7 +43,7 @@ interface Props {
 // Right-hand panel with the documents the open chat's answers relied on. Three pages: the main
 // list (documents with the questions they helped answer), the Files list, and one file.
 // It is always mounted so it can slide; while closed it is inert.
-export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, onJump, onClose }: Props) {
+export default function SourcesPanel({ refs, open, chatKey, reveal, viewable, toggleRef, onJump, onClose }: Props) {
   const panel = useRef<HTMLElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const filterInput = useRef<HTMLInputElement>(null)
@@ -53,6 +56,7 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
   const [seenChat, setSeenChat] = useState(chatKey)
   const [wasOpen, setWasOpen] = useState(open)
   const [seenReveal, setSeenReveal] = useState(reveal)
+  const [seenViewable, setSeenViewable] = useState(viewable)
 
   // Another chat: start from scratch.
   if (seenChat !== chatKey) {
@@ -83,6 +87,16 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
         }
         return next
       })
+    }
+  }
+
+  // An access pill: main page, no filter, no question marked.
+  if (seenViewable !== viewable) {
+    setSeenViewable(viewable)
+    if (viewable) {
+      setPage(MAIN)
+      setFilter('')
+      setCurrentId(null)
     }
   }
 
@@ -330,6 +344,7 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
         : rows.map((r) => {
             // While filtering, every match stays open.
             const folded = !term && collapsed.has(r.filename)
+            const canSee = viewable !== null && canView(viewable.level, r.access)
             return (
               <section key={r.filename} className="mb-1.5">
                 <button
@@ -337,17 +352,18 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, toggleRef, o
                   data-nav
                   aria-expanded={!folded}
                   onClick={() => toggleGroup(r.filename)}
-                  className={`flex w-full min-w-0 cursor-pointer items-center justify-start gap-2.5 overflow-hidden rounded-[10px] p-2 text-left hover:bg-app-hover ${FOCUS_IN}`}
+                  className={`flex w-full min-w-0 cursor-pointer items-center justify-start gap-2.5 overflow-hidden p-2 text-left ${canSee ? 'rounded-lg bg-app-primary/14' : 'rounded-[10px] hover:bg-app-hover'} ${FOCUS_IN}`}
                 >
                   <span
                     className={`grid size-8 flex-none place-items-center rounded-lg transition-colors ${
-                      folded ? 'bg-app-raised text-app-text-dim' : 'bg-app-primary/14 text-app-primary'
+                      folded && !canSee ? 'bg-app-raised text-app-text-dim' : 'bg-app-primary/14 text-app-primary'
                     }`}
                   >
                     <Icon name="file" size={16} />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col items-stretch text-left">
                     <FileName name={r.filename} />
+                    {canSee && <span className="sr-only">, viewable</span>}
                   </span>
                   <span className="grid size-8 flex-none place-items-center text-app-muted">
                     <Icon name={folded ? 'chevR' : 'chevD'} size={16} />

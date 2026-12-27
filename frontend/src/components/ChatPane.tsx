@@ -5,11 +5,10 @@ import EmptyChat from './EmptyChat'
 import MessageList from './MessageList'
 import useIsDock from '../hooks/useIsDock'
 import { HATCH, HATCH_BEFORE, LIFT_TRANSITION } from '../lib/ui'
-import type { ChatMessage, ModelId } from '../types/chat'
+import type { AccessLevel, ChatMessage, ModelId } from '../types/chat'
 
 interface Props {
   messages: ChatMessage[]
-  scope: string
   busy: boolean
   model: ModelId
   onModelChange: (model: ModelId) => void
@@ -22,6 +21,7 @@ interface Props {
   highlightId: string | null
   /** an answer's "N sources" button was clicked */
   onShowSources: (messageId: string) => void
+  onShowAccess: (level: AccessLevel) => void
   /** a failed answer's Retry button was pressed */
   onRetry: (messageId: string) => void
   /** "Not saved. Retry." was pressed: saves the answer again */
@@ -48,7 +48,7 @@ function FadeIn({ enabled, children }: { enabled: boolean; children: ReactNode }
 
 // Renders the scrolling message area and the composer as two children of the page's
 // positioned panel: the composer is absolutely placed at the bottom of that panel.
-export default function ChatPane({ messages, scope, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources, onRetry, onRetrySave, loading = false }: Props) {
+export default function ChatPane({ messages, busy, model, onModelChange, onSend, chatKey, navHidden = false, highlightId, onShowSources, onShowAccess, onRetry, onRetrySave, loading = false }: Props) {
   const isDock = useIsDock()
   const empty = messages.length === 0 && !loading
   const centered = empty && isDock
@@ -133,7 +133,7 @@ export default function ChatPane({ messages, scope, busy, model, onModelChange, 
           <EmptyChat />
         ) : (
           <FadeIn key={chatKey} enabled={fadeIn}>
-            <MessageList messages={messages} scope={scope} highlightId={highlightId} onShowSources={onShowSources} onRetry={onRetry} onRetrySave={onRetrySave} />
+            <MessageList messages={messages} highlightId={highlightId} onShowSources={onShowSources} onShowAccess={onShowAccess} onRetry={onRetry} onRetrySave={onRetrySave} />
           </FadeIn>
         )}
       </div>
