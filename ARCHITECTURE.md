@@ -195,6 +195,7 @@ erDiagram
 | `embedding` | `vector(768)` | `gemini-embedding-001`, truncated to 768 dimensions. |
 | `filename` | `text` | Copied from the document so it falls under the chunk's RLS policy. |
 | `created_at` | `timestamp` | Defaults to `now()`. |
+| `embedding_model` | `text` | The model that created the embedding. |
 
 Every chunk carries one of four tags in `role`: `admin`, `hr`, `legal` or `public`. The manifest's `department` column becomes this value.
 
