@@ -14,7 +14,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── ChatNavbar.tsx            # Top bar: chat title menu, sidebar toggle, documents button
 │   │   ├── ChatPane.tsx              # Message area with the composer, or the empty state
 │   │   ├── MessageList.tsx           # Renders the conversation (user and answer bubbles)
-│   │   ├── AnswerBubble.tsx          # Answer bubble: paragraphs, lists, Show more
+│   │   ├── AnswerBubble.tsx          # shows: paragraphs, lists, Show more, pills
 │   │   ├── UserBubble.tsx            # User question bubble, collapses when long
 │   │   ├── Composer.tsx              # Message input with the model picker
 │   │   ├── ModelPicker.tsx           # Model A/B/C picker, lists only the models /health allows
@@ -45,7 +45,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
 │   │   ├── chatApi.ts                # All Supabase calls for chat history (chats, messages, groups)
 │   │   ├── dates.ts                  # clockTimeOf: saved timestamp to HH:MM for the bubbles
-│   │   ├── sources.ts                # Referenced documents helpers (list from messages, filename split)
+│   │   ├── sources.ts                # Referenced documents helpers (list from messages, filename split, access labels)
 │   │   ├── role.ts                   # roleFrom(session): reads app_metadata.role, unknown values become employee
 │   │   └── routes.ts                 # VIEW_PATHS: the URL of each page (/, /all, /upload, /audit)
 │   │   ├── ui.ts                     # Shared Tailwind class strings 
@@ -69,6 +69,7 @@ frontend/                             # React + TypeScript app (Vite)
 ├── backend/                          # FastAPI app
 │   ├── .env.example                  # Template for required env vars
 │   ├── config.py                     # Loads env vars, validates ACCESS_MODEL, works out which models are allowed
+│   ├── access.py                     # Works out the access label from the cited chunks
 │   ├── main.py                       # FastAPI app: /health and /query, Model A/B/C logic
 │   ├── prompts.py                    # Builds the LLM prompt, holds the fixed no-content reply, appends sources
 │   ├── ingest.py                     # Ingestion: PDF -> chunks -> embeddings -> Supabase
@@ -82,6 +83,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── match_chunks.sql          #   3. vector search function
 │   │   ├── rls_chunks_policy.sql     #   4. Row-Level Security policy (Model C)
 │   │   └── chat_history.sql          #   5. chat_groups, chats and messages, owner-only RLS, triggers, list_chats
+│   │   └── add_access_label.sql      #   Existing databases only: adds the access label columns
 │   └── test_results/
 │       ├── csv_files/                          # Test run outputs (CSV and summary .md per run)
 │       │   ├── parser_test/                    # Parser test results
@@ -145,7 +147,8 @@ flowchart TD
     J -->|"Yes"| G["Build the prompt from the chunks"]
     G --> H["Gemini generates the answer"]
     H --> L["Refusals become the exact fixed sentence"]
-    L --> I["Return answer, chunks and model_used"]
+    L --> N["Work out cited sources and access label"]
+    N --> I["Return answer, chunks, sources, access and model_used"]
     K --> I
 ```
 
@@ -228,6 +231,8 @@ Every chunk carries one of four tags in `role`: `admin`, `hr`, `legal` or `publi
 | `question` | `text` | Required, at most 2000 characters (same limit as the backend and frontend). |
 | `answer` | `text` | Required. A message is saved only once its answer has arrived. |
 | `sources` | `text[]` | Source filenames. Defaults to an empty array. No chunk content is stored. |
+| `access` | `text` | Who can view the cited files: `all`, `hr`, `legal` or `admin`. `null` for refusals and older messages. |
+| `source_access` | `jsonb` | The same level for each cited file, keyed by filename. Defaults to an empty object. |
 | `model` | `text` | Required. `A`, `B` or `C`. |
 | `role` | `text` | The role at that moment (`admin`, `hr`, `legal` or `employee`). Filled in by the database from the JWT `app_metadata`, never sent by the app. |
 | `asked_at` | `timestamptz` | Required. Set by the app when the question is sent. |
@@ -328,6 +333,5 @@ Model B verifies the token signature so a forged token cannot claim a role, whic
 | `feature/*` | For isolated feature work |
 | `vercel` | Hosting demo version only |
 
-**Workflow:** work happens directly on `dev`; `dev` is merged into `main` and cherry-picked to `vercel` keeping the branch stable and the hosted demo in sync.
-
+**Workflow:** small changes go directly to `dev`, larger features use a `feat/*` branch merged into `dev` by PR. `dev` is then merged into `main` and cherry-picked to `vercel`, keeping the hosted demo in sync.
 ---
