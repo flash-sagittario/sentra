@@ -23,6 +23,9 @@ Outputs (in ../csv_files/):
 
 import json
 import sys
+import shutil
+from pathlib import Path
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "csv_files" / "w4.2"
 from dataclasses import dataclass
 
 from sentra_test_common import (
@@ -163,6 +166,10 @@ def main():
         for r in misses:
             md.append(f"- role={r['tc'].role}, domain={r['tc'].domain}, query={r['tc'].query!r}, got={r['tags']}")
     md_path = write_text(f"w4.2_summary_{ts}.md", "\n".join(md) + "\n")
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    csv_path = shutil.move(str(csv_path), str(OUTPUT_DIR / Path(csv_path).name))
+    md_path = shutil.move(str(md_path), str(OUTPUT_DIR / Path(md_path).name))
 
     print(f"\nWrote {csv_path}")
     print(f"Wrote {md_path}")
