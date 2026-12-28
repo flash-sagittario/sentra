@@ -98,6 +98,14 @@ Expected: a path ending in `venv/Scripts/python` (or `venv/bin/python`).
    | 4 | `rls_chunks_policy.sql` | Creates the Row-Level Security policy on `chunks` (Model C). |
    | 5 | `chat_history.sql` | Creates `chat_groups`, `chats` and `messages` with owner-only RLS, two triggers, and the `list_chats` search function. |
 
+   Then add the column that `ingest.py` uses to record the embedding model:
+
+   ```sql
+   alter table public.chunks add column if not exists embedding_model text;
+   ```
+
+   `reingest.sql` is not part of a fresh setup. It was used once to back up and replace the old chunks.
+
    The chat history tables are separate from the document tables, so nothing needs to be ingested for them. `chat_history.sql` must run after `create_tables.sql` but does not depend on the other files.
 
 3. Create the four demo users (Admin, HR, Legal, Employee) in Supabase Auth. Set each user's `role` in **`app_metadata`**, for example `{"role": "hr"}`. The RLS policy reads the role from there. `user_metadata` is not used for access, because users can edit it.
@@ -175,7 +183,9 @@ cd backend
 python ingest.py
 ```
 
-This splits each document into chunks (800 characters, 100 overlap), embeds them with `gemini-embedding-001` (768 dimensions), and stores them with their `role` and `filename`.
+`parser.py` (PyMuPDF4LLM for text, pdfplumber for bordered tables) turns each PDF into Markdown. `chunker.py` splits it by heading, then by size (800 characters, 100 overlap), and starts each chunk with "title > section". Long tables are split between rows and repeat their column names. Chunks are embedded with `gemini-embedding-001` (768 dimensions) and stored with their `role`, `filename` and `embedding_model`.
+
+**PDF format:** use text PDFs with numbered headings (`1.0`, `1.1`) and bordered tables. Scanned pages, borderless tables and multi-column pages are not handled. See [Chunking Tests](./TESTING.md#️-chunking-tests).
 
 **Re-ingesting:** files already listed in `documents` are skipped. To re-ingest a document, delete its rows first, then run `ingest.py` again:
 
@@ -189,6 +199,8 @@ Check the result:
 ```sql
 select role, count(*) from chunks group by role order by role;
 ```
+
+The 30-document corpus gives 129 chunks: admin 17, hr 31, legal 22, public 59.
 
 ---
 
@@ -311,6 +323,8 @@ The same prompt and the same generation model are used for all three, so differe
 | `relation "public.chats" does not exist`. | `chat_history.sql` was not run. | Run it in the SQL editor. |
 | The sidebar is empty after sign-in. | There is no sample data any more. | Expected. Ask a question to create a chat. |
 | Admin cannot see another user's chat. | Chat history is owner-only by design. | Expected. Not a bug. |
+| Ingestion fails with `Could not find the 'embedding_model' column`. | The column is missing from `chunks`. | Run the `alter table` statement in [Database Setup](#️-database-setup), then run `ingest.py` again. |
+| `FAILED to load ...: no readable text (scanned or empty PDF)`. | The PDF has no selectable text. | Use a text PDF. Scanned pages are not supported. |
 
 ## 🪟 New Windows Machine Notes
 
