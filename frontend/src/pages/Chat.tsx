@@ -12,13 +12,13 @@ import usePageTitle from '../hooks/usePageTitle'
 import { isModelId, readStoredModel, storeModel, useAllowedModels } from '../lib/allowedModels'
 import { newId, useChatStore } from '../lib/chatStore'
 import { clockTimeOf } from '../lib/dates'
-import { askQuery, failureOf, splitAnswer, type QueryResult } from '../lib/queryApi'
+import { askQuery, failureOf, answerText, type QueryResult } from '../lib/queryApi'
 import { roleFrom } from '../lib/role'
 import { chatPath, VIEW_PATHS } from '../lib/routes'
 import { sourceRefsFrom } from '../lib/sources'
 import { supabase } from '../lib/supabase'
 import { HATCH, THIN_SCROLLBAR } from '../lib/ui'
-import type { ModelId, View } from '../types/chat'
+import type { AccessLevel, ModelId, View } from '../types/chat'
 import NotFound from './NotFound'
 
 const PAGE_NAMES: Record<Exclude<View, 'chat'>, string> = { upload: 'Upload', audit: 'Audit log', all: 'All chats' }
@@ -170,6 +170,8 @@ export default function Chat({ session, view }: { session: Session; view: View }
   }
   const [docsOpen, setDocsOpen] = useState(false)
   const [reveal, setReveal] = useState<{ messageId: string } | null>(null)
+  // Set by an access pill: the panel tints the files that level can view. Tied to one chat.
+  const [viewable, setViewable] = useState<{ level: AccessLevel; chatId: string } | null>(null)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const highlightTimer = useRef<number | undefined>(undefined)
   const jumpTimer = useRef<number | undefined>(undefined)
@@ -191,6 +193,9 @@ export default function Chat({ session, view }: { session: Session; view: View }
 
   // The references panel belongs to the open chat, so it only shows while a chat is open.
   const showDocs = docsOpen && activeChat !== undefined
+
+  // The highlight lasts only while the panel stays open on the chat whose pill was clicked.
+  if (viewable && (!showDocs || viewable.chatId !== activeChatId)) setViewable(null)
 
   // Crossing the 700px breakpoint resets the sidebar to that size's default.
   if (prevDock !== isDock) {
@@ -299,12 +304,14 @@ export default function Chat({ session, view }: { session: Session; view: View }
       if (draftRef.current !== chatId) store.dropUnsaved(chatId)
       return
     }
-    const { text, sources } = splitAnswer(result.answer)
+    const text = answerText(result.answer)
+    const sources = result.sources.map((s) => s.filename)
+    const sourceAccess = Object.fromEntries(result.sources.map((s) => [s.filename, s.access]))
     const answeredAtMs = nowMs()
     // The chip shows the model the backend says it ran.
     const reportedModel = result.model_used
     const usedModel = isModelId(reportedModel) ? reportedModel : askedModel
-    store.updateMessage(chatId, id, { answer: text, sources, model: usedModel, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: false, retryable: false })
+    store.updateMessage(chatId, id, { answer: text, sources, access: result.access ?? undefined, sourceAccess, model: usedModel, answeredAt: clockTimeOf(answeredAtMs), answeredAtMs, failed: false, retryable: false })
     await saveAndSettle(chatId, id)
   }
 
@@ -314,7 +321,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
     const message = messages.find((m) => m.id === messageId)
     if (activeChatId === null || !message?.failed || !message.retryable || retrying.current.has(messageId)) return
     retrying.current.add(messageId)
-    store.updateMessage(activeChatId, messageId, { answer: null, sources: [], failed: false, retryable: false })
+    store.updateMessage(activeChatId, messageId, { answer: null, sources: [], access: undefined, sourceAccess: undefined, failed: false, retryable: false })
     try {
       await ask(activeChatId, messageId, message.question, message.model)
     } finally {
@@ -351,7 +358,17 @@ export default function Chat({ session, view }: { session: Session; view: View }
 
   // An answer's "N references" button: open the panel with that question marked.
   function showSourcesFor(messageId: string) {
+    setViewable(null)
     setReveal({ messageId })
+    setDocsOpen(true)
+    if (!isWide) setOpen(false)
+  }
+
+  // An answer's access pill: open the panel with the viewable files highlighted.
+  function showViewableFor(level: AccessLevel) {
+    if (activeChatId === null) return
+    setReveal(null)
+    setViewable({ level, chatId: activeChatId })
     setDocsOpen(true)
     if (!isWide) setOpen(false)
   }
@@ -482,7 +499,6 @@ export default function Chat({ session, view }: { session: Session; view: View }
           {view === 'chat' && chatState !== 'error' && (
             <ChatPane
               messages={messages}
-              scope={role}
               busy={busy}
               model={model}
               onModelChange={setModel}
@@ -491,6 +507,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
               navHidden={navHidden}
               highlightId={highlightId}
               onShowSources={showSourcesFor}
+              onShowAccess={showViewableFor}
               onRetry={retry}
               onRetrySave={retrySave}
               loading={chatState === 'loading'}
@@ -510,6 +527,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
           open={showDocs}
           chatKey={activeChatId ?? 'new'}
           reveal={reveal}
+          viewable={viewable}
           toggleRef={docsButton}
           onJump={jumpTo}
           onClose={() => setDocsOpen(false)}

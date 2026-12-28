@@ -22,21 +22,44 @@ Across cases: both categories return the same JSON keys.
 
 Run from backend/test_results/test_scripts (server running):
     source get_tokens.sh
-    python validate_no_content_handling.py
+    python w5.4_validate_no_content_handling.py
 
-Outputs (in ../csv_files/):
+Outputs (in ../csv_files/w5.4/):
     w5.4_test_results_<timestamp>.csv
     w5.4_summary_<timestamp>.md
 """
 
+import importlib.util
 import json
+import shutil
 import sys
+from pathlib import Path
 
 from sentra_test_common import (
     EXPECTED_MODEL, load_tokens, post_query, chunk_tags, find_leaks,
     timestamp, write_csv, write_text,
 )
-from validate_no_content_vs_access_denied import build_cases
+
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "csv_files" / "w5.4"
+
+
+def load_build_cases():
+    """Load build_cases from the W4.3 script, with or without a "w4.3_" prefix.
+
+    Loaded by path because a plain import cannot handle a dot in a file name.
+    """
+    here = Path(__file__).resolve().parent
+    found = sorted(here.glob("*validate_no_content_vs_access_denied.py"))
+    if len(found) != 1:
+        sys.exit(f"Expected one W4.3 script in {here}, found: {[f.name for f in found]}")
+    spec = importlib.util.spec_from_file_location("w43_cases", found[0])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # needed by the @dataclass in that file
+    spec.loader.exec_module(module)
+    return module.build_cases
+
+
+build_cases = load_build_cases()
 
 EXPECTED_ANSWER = "I could not find this in the documents available to your role."
 
@@ -131,6 +154,10 @@ def main():
         "here. It is reached under Model B when the role filter removes every chunk.",
     ]
     md_path = write_text(f"w5.4_summary_{ts}.md", "\n".join(md) + "\n")
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    csv_path = shutil.move(str(csv_path), str(OUTPUT_DIR / Path(csv_path).name))
+    md_path = shutil.move(str(md_path), str(OUTPUT_DIR / Path(md_path).name))
 
     print(f"\nWrote {csv_path}")
     print(f"Wrote {md_path}")

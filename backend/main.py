@@ -18,7 +18,8 @@ from config import (
     VALID_MODELS,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from prompts import build_prompt, append_sources, NO_INFO_REPLY
+from prompts import build_prompt, append_sources, cited_filenames, NO_INFO_REPLY
+from access import describe_sources
 
 load_dotenv()
 
@@ -208,7 +209,7 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
     # Model A: no filtering at all, whatever comes back goes out (dev-only, insecure by design)
 
     if not chunks:
-        return {"answer": NO_INFO_REPLY, "chunks": [], "model_used": model}
+        return {"answer": NO_INFO_REPLY, "chunks": [], "sources": [], "access": None, "model_used": model}
  
     prompt = build_prompt(query_text, chunks)
     try:
@@ -221,8 +222,10 @@ def query_chunks(payload: dict, authorization: str = Header(...)):
         logger.exception("Generation failed")
         raise HTTPException(status_code=503, detail="Generation failed")
 
-    answer = append_sources(gen.text or NO_INFO_REPLY, chunks)
+    generated = gen.text or NO_INFO_REPLY
+    answer = append_sources(generated, chunks)
+    sources, access = describe_sources(cited_filenames(generated, chunks), chunks)
     if NO_INFO_REPLY in answer:
         answer = NO_INFO_REPLY
 
-    return {"answer": answer, "chunks": chunks, "model_used": model}
+    return {"answer": answer, "chunks": chunks, "sources": sources, "access": access, "model_used": model}

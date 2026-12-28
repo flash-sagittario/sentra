@@ -185,7 +185,7 @@ export default function SignIn() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className={`${BASE_INPUT_CLASSES} pr-[52px] ${inputStateClasses(invalidField === 'password')}`}
+                  className={`${BASE_INPUT_CLASSES} pr-[52px] [&::-ms-reveal]:hidden ${inputStateClasses(invalidField === 'password')}`}
                 />
                 <button
                   type="button"

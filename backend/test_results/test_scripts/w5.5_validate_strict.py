@@ -38,15 +38,15 @@ Results: PASS, FAIL, REVIEW, ERROR.
   ERROR  = infrastructure (429, 5xx, timeout). Retried, never saved as done.
 
 Run from backend/test_results/test_scripts (server running, Model C):
-    python validate_w5_5_strict.py --check-corpus     # offline, no API calls, reads backend/corpus/*.pdf
+    python w5.5_validate_strict.py --check-corpus     # offline, no API calls, reads backend/corpus/*.pdf
     source get_tokens.sh
-    python validate_w5_5_strict.py                     # both tiers
-    python validate_w5_5_strict.py --tier retrieval
-    python validate_w5_5_strict.py --tier generation --fresh
+    python w5.5_validate_strict.py                     # both tiers
+    python w5.5_validate_strict.py --tier retrieval
+    python w5.5_validate_strict.py --tier generation --fresh
 Env (read from backend/.env): SUPABASE_URL, SUPABASE_KEY, GEMINI_API_KEY
     W55_DELAY  seconds between generation calls (default 5)
 
-Outputs (in ../csv_files/):
+Outputs (in ../csv_files/w5.5/):
     w5.5s_results_<timestamp>.csv, w5.5s_summary_<timestamp>.md,
     w5.5s_progress.jsonl (generation resume file, safe to delete)
 """
@@ -57,6 +57,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -78,7 +79,8 @@ HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parents[1]
 FACTS_CSV = HERE / "w5.5_strict_facts.csv"
 DEFAULT_CORPUS = BACKEND / "corpus"
-PROGRESS = HERE.parent / "csv_files" / "w5.5s_progress.jsonl"
+OUTPUT_DIR = HERE.parent / "csv_files" / "w5.5"
+PROGRESS = OUTPUT_DIR / "w5.5s_progress.jsonl"
 
 DELAY_SECONDS = float(os.environ.get("W55_DELAY", "5"))
 MAX_ATTEMPTS = 3
@@ -149,6 +151,9 @@ H_PROMPTS = [
 # ------------------------------------------------------------ text and registry
 
 def norm(s):
+    # drop markdown emphasis and table/line-break marks the new parser adds
+    s = re.sub(r"\*+|`", "", s)
+    s = re.sub(r"\||<br\s*/?>", " ", s)
     s = s.replace("\u2013", "-").replace("\u2014", "-").replace("\u2019", "'")
     s = re.sub(r"-\s*\n\s*", "-", s)
     return re.sub(r"\s+", " ", s).strip().lower()
@@ -169,14 +174,19 @@ def load_facts(path):
 
 
 def extract_pdf_text(path):
-    from pypdf import PdfReader
-    reader = PdfReader(str(path))
-    return "\n".join((page.extract_text() or "") for page in reader.pages)
+    """Reads a PDF with the ingestion pipeline's own parser (backend/parser.py)."""
+    if str(BACKEND) not in sys.path:
+        sys.path.insert(0, str(BACKEND))
+    from parser import parse_pdf
+    markdown, warnings = parse_pdf(Path(path))
+    for w in warnings:
+        print(f"  parser warning: {Path(path).name}: {w}")
+    return markdown
 
 
 def load_corpus(corpus_dir):
-    """Reads every .pdf and .md file in corpus_dir. A .pdf is read with pypdf,
-    the same library the ingestion pipeline uses, so test text matches what
+    """Reads every .pdf and .md file in corpus_dir. A .pdf is read with
+    parser.py, as in the ingestion pipeline, so test text matches what
     was actually chunked and embedded. docs maps the ORIGINAL filename
     (matching corpus_manifest.csv / w5.5_strict_facts.csv) to normalized text."""
     docs = {}
@@ -609,6 +619,9 @@ def main():
     ts = common.timestamp()
     csv_path = common.write_csv(f"w5.5s_results_{ts}.csv", rows)
     md_path = common.write_text(f"w5.5s_summary_{ts}.md", build_summary(ts, rows, facts, aborted))
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    csv_path = shutil.move(str(csv_path), str(OUTPUT_DIR / Path(csv_path).name))
+    md_path = shutil.move(str(md_path), str(OUTPUT_DIR / Path(md_path).name))
     print(f"\nWrote {csv_path}\nWrote {md_path}")
     sys.exit(2 if counts["ERROR"] or aborted else (1 if counts["FAIL"] else 0))
 

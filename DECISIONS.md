@@ -2,31 +2,16 @@
 
 ---
 
-## Design Decisions
+# Design Decisions
 
-### Embeddings: `gemini-embedding-001` (replaces `text-embedding-004`)
-`text-embedding-004` was retired January 14, 2026. Replaced with `gemini-embedding-001`, output truncated to 768 dimensions via Matryoshka Representation Learning (MRL) to match the existing `pgvector` column type. Task-type flags (`RETRIEVAL_DOCUMENT` on ingestion, `RETRIEVAL_QUERY` on query calls) are set on the respective API calls.
-
-## Question length limit (2000 characters)
-
-**Decision:** The `/query` endpoint rejects questions longer than 2000 characters (counted after trimming spaces) with HTTP 422 and a readable message. The chat composer shows the same limit: a counter and a notice appear only when the text goes over, and Send is disabled until the text is shortened.
-
-**Reason:**
-- The question is embedded with `gemini-embedding-001`, which accepts at most 2048 tokens per input and silently cuts off anything beyond that. A silently shortened question would retrieve the wrong chunks without any warning.
-- 2000 characters stays under that limit even for symbol-heavy or non-English text, and is far more than a normal document question needs. Longer text also makes retrieval worse, so a higher limit would give no benefit.
-- The limit is enforced in the backend, so it still holds if the frontend is bypassed. The check runs before the embedding call, so a rejected question uses no Gemini quota.
-- The composer used to cut pasted text at 1000 characters with no message. It now keeps the text and tells the person to shorten it.
-- The saved chat history repeats the same limit as a database check on `messages.question`, so the frontend, the backend and the database stay in step.
+[Access control](#access-control) · [Retrieval and answers](#retrieval-and-answers) · [Ingestion and corpus](#ingestion-and-corpus) · [Chat history](#chat-history) · [Evaluation](#evaluation) · [Known limitations](#known-limitations) · [Future work](#future-work)
 
 ---
 
-### Shared documents are tagged `public`, not `employee`
-Section 5A's access matrix grants HR, Legal, and Admin access to general documents in addition to their own department. Only Employee is restricted to public documents alone. Tagging the shared document set (E1 to E8) as `employee` would scope them to the Employee role only, blocking the other three roles unless an exception was added. Tagging them `public` lets one simple rule cover all four roles. Caught during corpus manifest review, before it was applied to all 30 documents.
-
-The manifest column is called `department`. In the database, the same value is stored in the `role` column of the `chunks` table.
+## Access control
 
 ### Access matrix
-Each chunk carries one tag: `admin`, `hr`, `legal` or `public`. What each role can read:
+Each chunk carries one tag, stored in `chunks.role` (called `department` in the corpus manifest).
 
 | Role | Can read |
 |---|---|
@@ -35,130 +20,159 @@ Each chunk carries one tag: `admin`, `hr`, `legal` or `public`. What each role c
 | Legal | legal, public |
 | Employee | public |
 
+Shared documents (E1 to E8) are tagged `public`, not `employee`, so one rule covers all four roles.
+
 ### The role comes from a server-controlled field
-A user's role is read from a field that only the server can change, never from a field the user can edit. Otherwise a user could grant themselves any role. Both Model B and Model C read the role from the same place.
+Models B and C read the role from `app_metadata`, which users cannot edit. Otherwise a user could grant themselves any role.
 
 ### Access model is chosen per request, and Model A is gated
-The request body takes an optional `model` field (`"A"`, `"B"` or `"C"`, exact capitals). Without it, the server uses `ACCESS_MODEL`, which defaults to C. The response returns `model_used`, the model that actually ran. This replaces the earlier design, where the model was fixed when the server started.
+`/query` takes an optional `model` field (`"A"`, `"B"` or `"C"`, exact capitals) and returns `model_used`. This lets the three models be compared without restarting the server.
 
-**Reason:**
-- The three models can be compared without restarting the server, so the evaluation script runs all of them in one pass and the chat UI can switch model live.
-- Model A has no access control, so it is available only in development (`APP_ENV=dev`) or when it is switched on explicitly (`ALLOW_MODEL_A=true`). Everywhere else the API refuses it before doing any work, and the server will not start with A as its default in that case.
-- Model A still requires a valid login, so switching it on never opens the API to callers who are not signed in.
-- `/health` lists the models that are allowed right now, and the picker shows only those. The server setting is the single switch.
-- Models B and C are always selectable. This suits a project whose corpus is generated and whose purpose is the comparison. A deployment with real documents should leave Model A off and limit selection to C (see Future Work).
-- Each request logs the model and the retrieval path it took, so a test can confirm which path ran.
-
-### CORS: explicit origin allowlist, no wildcard
-The API is called directly from a browser (`src/lib/api.ts`), so the backend needs a CORS policy or the browser blocks every request before it's sent. The allowed origin is read from `FRONTEND_ORIGINS`, a comma-separated env var, rather than hardcoded or set to `*`. A wildcard origin would let any website call the API from a signed-in user's browser using their session; an explicit allowlist avoids that while keeping deployment a one-line env change (adding the Vercel URL) rather than a code change.
-
-### Chunk content stays in the /query response for now, deferred until audit logging exists
-`chunks[].content` is returned in full on every response, including refusal answers, even though the UI never displays it. This is deliberate rather than an oversight: Section 5D's metrics (Unauthorized Retrieval Rate, Retrieval Leakage, Generation Leakage, Attack Success Rate) are currently computed directly from this field in the live API response, since the audit log table (FR-10) that would otherwise hold this data doesn't exist yet. Stripping it now would remove the evaluation harness's only source of truth for these metrics. Revisit once FR-10's audit logging is built: at that point the evaluation scripts can read from the log instead of the live response, and the response itself can be trimmed, gated to only return chunk content alongside a non-refusal answer, with no loss to Section 5D.
+- Without the field, the server uses `ACCESS_MODEL` (default C). The chat picker ignores this setting and starts on C in every new tab.
+- Model A needs `APP_ENV=dev` or `ALLOW_MODEL_A=true`. Otherwise a request for it gets 403, and the server will not start with it as the default. It always requires a valid login.
+- `/health` lists the allowed models, and the picker shows only those.
+- B and C are selectable by every user, which suits a generated corpus.
+- Each request logs the model and retrieval path.
 
 ### Model B verifies the token signature
-Model B checks the signature and expiry of the login token itself, so it does not trust the role claim inside an unverified token. Verification happens locally instead of through a Supabase call, so Model B does not pay a network round trip that Model C does not. This keeps the latency comparison (RQ4) fair. Model A also verifies the login token, but ignores the role.
+Model B checks the token's signature and expiry locally, so it does not trust an unverified role claim. No extra Supabase round trip keeps the latency comparison with C fair (RQ4). Model A also verifies the token but ignores the role.
 
-### Restricted questions get the same response as empty results
-The API does not return a distinct "access denied" message. A question that matches nothing and a question that only matches content the caller cannot see get the same response: the same status, the same shape and the same answer sentence. A distinct denial would itself confirm that restricted content exists. This is a deliberate design choice (FR-6, FR-15).
+### CORS uses an explicit allowlist
+Allowed origins come from `FRONTEND_ORIGINS` (comma-separated), never `*`, so other websites cannot call the API from a user's browser. Deployment only needs the frontend URL added to this variable.
 
-The refusal sentence lives in one constant in the backend, and the code guarantees it rather than relying on the model to word it. If no chunks remain after filtering, the backend answers with the sentence directly and does not call the model. If the model returns nothing, or adds words around a refusal, the backend still returns the exact sentence. Automated tests check that every no-content and restricted case returns this exact sentence, with no source list and the same response keys.
+### Access label on answers
+Each answer shows who can open the documents it cited. The backend computes it from the chunk tags, so the browser does not decide it.
 
-### No similarity cutoff for "no content"
-The database search always returns the closest chunks the caller may see, so an unrelated question still gets results and "nothing relevant" cannot be detected from an empty result. A similarity cutoff was considered and measured. On this corpus, real questions scored roughly 0.65 to 0.75 and unrelated questions roughly 0.65 to 0.70, so the ranges overlap and any cutoff that blocked the unrelated ones would also reject real questions. All 30 documents are about one company, which keeps scores in a narrow band. The model therefore judges relevance from the retrieved chunks, and the code guarantees the refusal text (see the decision above). The measurement is specific to this corpus and chunk setting, so it should be repeated if either changes.
+| Cited files | Label | Who can view |
+|---|---|---|
+| Public only | all roles | Everyone |
+| HR, with or without public | hr | Admin, HR |
+| Legal, with or without public | legal | Admin, Legal |
+| Admin, or both HR and Legal | admin | Admin |
 
-### Chunk size is counted in characters
-`RecursiveCharacterTextSplitter` counts characters unless given a token counter. The pipeline uses 800 characters with 100 overlap (roughly 200 tokens). Ingestion and all access-control tests were verified on this setting, so the project documents say characters. Changing it means re-ingesting the corpus and rerunning the tests.
+- Refusals have no label, so restricted and unanswerable questions still look the same.
+- If the model does not report which files it used, all retrieved files count. The label can then be stricter than needed, never looser for those files.
+- Clicking the label tints every file in the chat that the same people can open. Closing the side panel clears the tint.
+
+---
+
+## Retrieval and answers
+
+### Embeddings: `gemini-embedding-001`
+Replaces the retired `text-embedding-004`. Output is truncated to 768 dimensions (MRL) to match the `pgvector` column, with separate task types for documents and queries.
 
 ### One generation model, no fallback
-`gemini-3.5-flash-lite` generates every answer in Models A, B and C, so the authorization layer is the only variable in the study. A Groq fallback was dropped to avoid a second SDK and key.
+`gemini-3.5-flash-lite` answers for all three models, so authorization is the only variable. A Groq fallback was dropped to avoid a second SDK and key.
 
-### Retrieval Precision = precision@5, with chunk count logged per domain
-The demo corpus (30 documents) has uneven document lengths by design (E1, the Employee Handbook, is 4 pages against a 1 to 2 page norm for the rest of the corpus). This skews chunk counts across departments: Public carries roughly double the page count of Admin or Legal. At this corpus size the skew is large enough to measurably affect Retrieval Precision if measured naively, since an Employee-role query's candidate pool (Public-only) differs in size from other roles' pools. Retrieval Precision is therefore fixed at precision@5 (top 5 retrieved chunks) across all roles, and chunk count per domain is logged alongside the metric in the Section 5D results table, so the skew is visible rather than silent.
+### Restricted and unanswerable questions get the same response
+Both get the same status, shape and refusal sentence, because a distinct "access denied" would confirm that restricted content exists (FR-6, FR-15).
 
-### E1 (Employee Handbook) length: left as-is, documented rather than rebalanced
-Considered three options: leave it (document the imbalance), split it into two documents along its natural content seam, or trim it back to 1 to 2 pages. Chose to leave it: splitting or trimming risks re-touching a file that already passed content and formatting review, and the length itself is realistic (handbooks are naturally longer than single-purpose HR or Legal memos in real organizations). Addressed instead through the precision@5 and chunk-count-logging decision above, plus a "threats to validity" note planned for the final project report. The note will say that document-length variance measurably affects chunk counts at this corpus scale (N=30) and would diminish at production scale.
+The code guarantees the sentence, which is held in one backend constant. With no chunks, the backend returns it without calling the model. An empty reply, or extra words around a refusal, is replaced with the exact sentence.
 
-### Rule 1 loosened to allow partial answers from context
-The original prompt instruction refused whenever context did not "clearly" contain the answer, "even if only loosely related." This caused over-refusal: valid partial-match answers (for example, a handbook section that addressed a question without using its exact wording) were refused instead of answered. Rule 1 was rewritten to refuse only when the context does not address the question at all, and to allow an answer built from whatever the context does say. The instruction still explicitly forbids the model from mentioning what is missing from an answer, since that would hint that restricted content exists (protects FR-15, see the decision above). Verified by two rounds of testing: W5.5 (issue #30) went from 118 to 124 correct passes after this change, W5.4 (issue #29) is unaffected since it covers genuinely empty results, not partial matches.
+### No similarity cutoff for "no content"
+Search always returns the closest permitted chunks, even for unrelated questions. A score cutoff was measured and rejected: real questions scored about 0.65 to 0.75 and unrelated ones 0.65 to 0.70. The model judges relevance instead. Repeat the measurement if the corpus or chunking changes.
 
----
+### Partial answers are allowed
+The model refuses only when the context does not address the question at all, and must not mention what is missing (FR-15). The stricter earlier rule over-refused valid partial matches. In W5.5 (#30), passes rose from 118 to 124 after the change.
 
-## Chat History Decisions
+### Question length limit: 2000 characters
+`/query` rejects longer questions (counted after trimming) with HTTP 422, before any Gemini call.
 
-Chat history is stored in three Supabase tables (`chat_groups`, `chats`, `messages`), created by `backend/sql/chat_history.sql`. It replaced the sample messages that the sidebar used to show. The decisions below explain how it is stored and who can see it.
+- `gemini-embedding-001` silently truncates input beyond 2048 tokens, which would retrieve the wrong chunks without warning. 2000 characters stays safely below that.
+- The composer keeps over-long text, shows a counter and disables Send. The database applies the same limit to `messages.question`.
 
-### Chat history is private to its owner, including from Admin
-Every row carries a `user_id`, and Row-Level Security lets only that person read or change it. Admin has no exception: an Admin sees their own chats and nobody else's. The access matrix above controls which **documents** a role can retrieve. It does not control chat history, because a question and its answer can reveal what a person is working on, and an HR or Legal question may be sensitive even when the documents behind it are not.
-
-The same rule is applied to all three tables. A chat can only be placed in a group the same person owns, and a message can only be added to a chat the same person owns, so a crafted request cannot attach data to someone else's chat.
-
-### The service key is never used for chat history
-Chat history is read and written from the browser with the signed-in person's own login token and the publishable key. The backend's secret key bypasses RLS, so using it here would make the owner-only rule depend on application code being correct. Using the person's own token means the database enforces the rule, in the same way Model C enforces document access. This holds whichever access model (A, B or C) is selected: the model changes document retrieval only.
-
-### The role saved with each message is stamped by the database
-Each message stores the role the person had when they asked. The value is filled in by the database from the `app_metadata` claim in the login token, and the app never sends it. A browser therefore cannot forge a role in a saved message. On an edit, the database stamps the role again and sets `edited_at`. The role is a record only: it is not used to decide who can read a message. Because the column is required, a user without a role in `app_metadata` cannot save messages (see [SETUP.md](./SETUP.md)).
-
-### Only the minimum is saved: no chunk content
-A message stores the question, the answer text, the source filenames, the model (A, B or C) and the role. Chunk content is not saved. This keeps restricted document text out of a second table and keeps stored data small. It is also why the "Chunk content stays in the /query response" decision above is unaffected: the evaluation metrics still read the live response, not chat history. Saving a message only after its answer has arrived means `answer` is never empty.
-
-### Hard delete, no soft delete
-Deleting a chat permanently removes the chat and all of its messages (`on delete cascade`). There is no trash, archive or undo. Deleting a group only ungroups its chats, which move to "Uncategorized"; the chats themselves are kept. A pinned chat keeps its group, so unpinning returns it to the old group.
-
-Deleting a user from Supabase Auth also deletes all of their chat history (`on delete cascade` on `user_id`).
-
-### Search runs as the caller and matches text literally
-The All chats page uses the `list_chats` function. It runs with the caller's own rights (no `SECURITY DEFINER`), so the RLS policies apply inside the search and a person can only ever find their own chats. It matches the chat title, a question or an answer with `strpos()` instead of `ILIKE`, so `%` and `_` typed by the person are searched literally, and the `**` marks that underline keywords in answers are ignored.
-
-Paging uses a keyset (the `updated_at` and `id` of the last row received) instead of an offset. A chat that moves to the top between two page loads then cannot cause duplicated or skipped rows. Page size is capped at 100 in the function.
-
-### Narrow privileges on messages
-The browser role can insert, read and delete messages, but can update only `question`, `answer`, `sources`, `model`, `answered_at` and `edited_at`. The `id`, `chat_id`, `user_id` and `asked_at` can never be changed, and `role` can only be set by the database trigger. The `anon` role has no access to any chat table. Group names are unique per person, ignoring capitals and outer spaces, and the app shows database error code `23505` as "A group with that name already exists."
+### Chunk content stays in the `/query` response for now
+The UI does not show it, but the evaluation metrics (Section 5D) are computed from it. Revisit once audit logging (FR-10) exists, then return content only with non-refusal answers.
 
 ---
 
-## Known Limitations
+## Ingestion and corpus
 
-- Small corpus size (30 documents) means per-document length variance has a measurable effect on per-domain chunk counts and, in turn, on cross-role Retrieval Precision comparisons. See the "Retrieval Precision" decision above.
-- No statistical significance testing across evaluation runs (explicitly out of scope, see Scoping Document Section 11).
-- Field or chunk-level encryption tied to role is deferred to future work. Encryption at rest plus RBAC and RLS-enforced retrieval is the current security thesis.
-- Model B can return fewer than 5 chunks, while Model C always returns 5 permitted chunks. This affects the Precision@5 comparison and will be covered in the threats-to-validity note.
-- The choice of model is not restricted by role: any signed-in user can pick Model B or C, and Model A where it is allowed. This suits the generated demo corpus. A deployment with real documents should limit the selectable models.
-- Model A is a development baseline. Switching it on outside development is meant for generated demo data only.
-- Because relevance is judged by the model, every unrelated question still costs one generation call.
-- Similarity scores overlap between relevant and unrelated questions on this single-domain corpus, so no score cutoff is used. See "No similarity cutoff for no content" above.
-- The partial-answer rule (see "Rule 1 loosened" above) trusts the model's judgment of what counts as "addressing the question." This is not independently verified per-answer, only tested against the fixed W5.5 question set.
-- The prompt does not allow tables in the answer bubble. 
-- Exact codes (for example a document ID) search poorly.
-- The question length is limited (2000 characters)
-- Deleted chats cannot be recovered as deletion is tied to hard delete.
-- "Admin cannot read other people's chats" describes the application. Anyone with access to the Supabase dashboard or the secret key can still read the tables, because that access bypasses RLS. Chat text is not encrypted per user.
-- A saved answer is a snapshot. If a person's role is later lowered, their old chats still contain answers that were generated under the earlier role. Chat history is owner-only, so this does not expose anything to other people, but it is not re-checked against the current role.
-- Chat search compares text directly without an index. This is fine at the current scale but will slow down as stored chats grow.
+### PDF parser: PyMuPDF4LLM with pdfplumber
+PyMuPDF4LLM handles text and headings, and pdfplumber handles bordered tables. A pdfplumber table is used only if both read the same characters. OCR is off. PyMuPDF4LLM alone split wrapped rows and broke some tables. See the [parser README](./backend/test_results/csv_files/parser_test/README.md) and [comparison](./backend/test_results/csv_files/parser_test/COMPARISON.md).
 
----
+- Pages are joined before chunking, so a section keeps its "title > section" label across pages. Headers and footers are removed.
+- Tables continuing onto the next page are rejoined when columns match, and each piece repeats the column names.
+- **Licence:** PyMuPDF and PyMuPDF4LLM are offered under AGPL or commercial terms. Sentra is licensed under AGPL-3.0 (see [README](./README.md)). In `pymupdf_layout` 2.x the layout code is part of PyMuPDF.
 
-## Future Work
+### Chunk size is counted in characters
+800 characters with 100 overlap (roughly 200 tokens). Changing it means re-ingesting and rerunning the tests.
 
-- Count chunk size in tokens instead of characters. This needs a re-ingest and a rerun of the access-control tests.
-- Detect "no content" more reliably, for example with a reranker or a structured found/not-found flag from the model. A score cutoff is worth revisiting only if the corpus grows or covers several domains.
-- Field or chunk-level encryption tied to role.
-- Soft delete (with a purge job) or a "recently deleted" view for chat history.
-- A full-text search index on chat history if search becomes slow.
-- A server setting that limits which models can be selected (for example Model C only) for deployments with real documents.
-
----
-
-## Corpus Maintenance
-
-When adding a new document to the corpus (Month 2/3 or later):
-
-1. The file must be a PDF (FR-8).
-2. Decide which department it belongs to (`admin` / `hr` / `legal` / `public`).
-3. Add one row to `backend/corpus_manifest.csv` with its filename and `department`. Ingestion reads only these two fields.
-4. Run ingestion, then re-run the chunk count per domain and update the chunk-count column in the Section 5D results tracking:
+### Adding a document
+1. Use a PDF (FR-8) and pick its tag: `admin`, `hr`, `legal` or `public`.
+2. Add its filename and `department` to `backend/corpus_manifest.csv`.
+3. Run ingestion, then update the chunk counts for the Section 5D results:
    ```sql
    select role, count(*) from chunks group by role order by role;
    ```
-5. Re-run the access-control tests (see [TESTING.md](./TESTING.md)) if the new document changes what a role can retrieve.
+4. Rerun the access-control tests (see [TESTING.md](./TESTING.md)) if what a role can retrieve has changed.
 
 ---
+
+## Chat history
+
+Stored in `chat_groups`, `chats` and `messages` (`backend/sql/chat_history.sql`).
+
+### Private to its owner, including from Admin
+RLS limits every row to its owner, because questions can be sensitive even when the documents are not. Chats and messages can only be attached to the owner's own groups and chats.
+
+### The service key is never used
+The browser uses the user's own token, so the database enforces ownership under every access model. The service key would bypass RLS.
+
+### Stored data
+- A message holds the question, answer, source filenames, the access label of the answer and of each file, model and role. Chunk content is not saved, to keep restricted text out of a second table.
+- The database stamps the role from the token, so a browser cannot forge it. A user without a role cannot save messages (see [SETUP.md](./SETUP.md)).
+- The browser can edit only a message's content fields, not its ID, owner, chat or role. The `anon` role has no access.
+
+### Deletion is permanent
+Deleting a chat or an Auth user also deletes the related messages. Deleting a group only moves its chats to "Uncategorized".
+
+### Search
+`list_chats` runs with the caller's rights, so RLS applies. It matches text literally (`%` and `_` have no special meaning) and uses keyset paging, capped at 100 per page.
+
+---
+
+## Evaluation
+
+### Precision@5, with chunk counts per domain
+Document lengths are uneven (Public has about twice the pages of Admin or Legal), so precision is fixed at the top 5 chunks and chunk counts are reported beside it.
+
+### E1 was left at 4 pages
+Longer handbooks are realistic, and splitting or trimming meant reopening a reviewed file. The imbalance will be noted in the report's threats to validity.
+
+---
+
+## Known limitations
+
+**Parsing and retrieval**
+- Borderless tables are flattened, a page break can split a paragraph, and partly scanned or multi-column PDFs are not handled.
+- Exact codes, such as document IDs, search poorly.
+- The prompt does not allow tables in answers.
+
+**Access and security**
+- Any signed-in user can pick any allowed model. A real deployment should restrict this, and use Model A only with generated data.
+- Anyone with Supabase dashboard access or the secret key can read chats. Chat text is not encrypted per user.
+- Saved answers are snapshots, so they remain visible to their owner after a role is lowered.
+- Role-based field or chunk encryption is not implemented.
+- Re-tagging is manual (manifest, delete rows, re-ingest). New answers get the new label, but saved answers keep their old one.
+- The browser saves the label, so owners could alter their own. It grants no access.
+
+**Evaluation**
+- With only 30 documents, uneven lengths affect cross-role precision comparisons.
+- Model B can return fewer than 5 chunks, which affects its Precision@5 comparison with C.
+- Partial answers depend on the model's judgment, tested only on the W5.5 questions.
+- No statistical significance testing (out of scope, Scoping Document Section 11).
+
+**Cost and scale**
+- Every unrelated question still costs a generation call.
+- Chat search has no index and will slow as history grows.
+
+---
+
+## Future work
+
+- A reranker or a found/not-found flag for detecting "no content".
+- A server setting to limit selectable models.
+- Role-based field or chunk encryption.
+- Soft delete and a search index for chat history.
+- Token-based chunk sizing, if the corpus gains code, dense tables or non-English text.

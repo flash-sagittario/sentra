@@ -1,5 +1,5 @@
 import type { PostgrestError } from '@supabase/supabase-js'
-import type { ChatGroup, ChatMessage, ChatSummary, ModelId } from '../types/chat'
+import type { AccessLevel, ChatGroup, ChatMessage, ChatSummary, ModelId } from '../types/chat'
 import { clockTimeOf } from './dates'
 import { supabase } from './supabase'
 
@@ -52,6 +52,8 @@ interface MessageRow {
   question: string
   answer: string
   sources: string[] | null
+  access: AccessLevel | null
+  source_access: Record<string, AccessLevel> | null
   model: ModelId
   asked_at: string
   answered_at: string
@@ -79,6 +81,8 @@ function messageFrom(row: MessageRow): ChatMessage {
     answeredAt: clockTimeOf(answeredAtMs),
     answeredAtMs,
     sources: row.sources ?? [],
+    access: row.access ?? undefined,
+    sourceAccess: row.source_access ?? undefined,
     model: row.model,
   }
 }
@@ -132,7 +136,7 @@ export async function fetchChat(id: string): Promise<ChatSummary | null> {
 export async function fetchMessages(chatId: string): Promise<ChatMessage[]> {
   const { data, error } = await supabase
     .from('messages')
-    .select('id, question, answer, sources, model, asked_at, answered_at')
+    .select('id, question, answer, sources, access, source_access, model, asked_at, answered_at')
     .eq('chat_id', chatId)
     .order('asked_at', { ascending: true })
   check(error)
@@ -192,6 +196,8 @@ export async function insertMessage(chatId: string, m: ChatMessage) {
     question: m.question,
     answer: m.answer,
     sources: m.sources,
+    access: m.access ?? null,
+    source_access: m.sourceAccess ?? {},
     model: m.model,
     asked_at: new Date(m.askedAtMs).toISOString(),
     answered_at: new Date(m.answeredAtMs ?? Date.now()).toISOString(),

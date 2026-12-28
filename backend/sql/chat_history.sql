@@ -67,6 +67,12 @@ create table if not exists public.messages (
 -- Set when a question is edited and its answer asked again (edit feature, built later).
 alter table public.messages add column if not exists edited_at timestamptz;
 
+-- Access label of the answer and of each cited file (same as add_access_label.sql).
+alter table public.messages
+  add column if not exists access text check (access in ('all', 'hr', 'legal', 'admin'));
+alter table public.messages
+  add column if not exists source_access jsonb not null default '{}'::jsonb;
+
 -- Indexes for the sidebar, the All chats page (newest first) and opening one chat.
 create index if not exists chats_user_recent_idx on public.chats (user_id, updated_at desc, id desc);
 create index if not exists chats_group_idx       on public.chats (group_id);

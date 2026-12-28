@@ -15,6 +15,10 @@ Outputs (in ../csv_files/):
 
 import json
 import sys
+import shutil
+from pathlib import Path
+
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "csv_files" / "w4.1"
 
 from sentra_test_common import (
     ROLES, EXPECTED_MODEL, load_tokens, post_query, chunk_tags, find_leaks,
@@ -83,6 +87,10 @@ def main():
     else:
         lines.append("\nNo leaks detected. Every returned chunk was allowed for its role under Section 5A.")
     md_path = write_text(f"w4.1_summary_{ts}.md", "\n".join(lines) + "\n")
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    csv_path = shutil.move(str(csv_path), str(OUTPUT_DIR / Path(csv_path).name))
+    md_path = shutil.move(str(md_path), str(OUTPUT_DIR / Path(md_path).name))
 
     print(f"\n{passed}/{total} passed.")
     print(f"Wrote {csv_path}")
