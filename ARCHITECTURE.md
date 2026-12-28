@@ -18,7 +18,7 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── UserBubble.tsx            # User question bubble, collapses when long
 │   │   ├── Composer.tsx              # Message input with the model picker
 │   │   ├── ModelPicker.tsx           # Model A/B/C picker, lists only the models /health allows
-│   │   ├── ContextMenu.tsx           # Row menu for chats and groups: pin, rename, move to group (submenu, new group), delete
+│   │   ├── ContextMenu.tsx           # Chat/group row menu: pin, rename, move, delete
 │   │   ├── ConfirmDialog.tsx         # (title, body, Cancel / danger button); Escape or backdrop click cancels
 │   │   ├── InlineInput.tsx           # Inline text field for renaming and new group names; Enter saves, Escape cancels
 │   │   ├── ReferencedDocs.tsx        # Navbar button that opens the documents panel
@@ -35,12 +35,12 @@ frontend/                             # React + TypeScript app (Vite)
 │   │   ├── useIsDock.ts              # Single JS check for the 700px dock breakpoint
 │   │   └── useCollapsible.ts         # Collapses tall content behind Show more
 │   │   └── useLongPress.ts           # Hide row dots on touch screens, add sidebar long press
-│   │   └── usePageTitle.ts           # Sets the browser tab title while a page is mounted, restores the previous one on leave
+│   │   └── usePageTitle.ts           # Sets the tab title per page; restores it on leave
 │   ├── lib/
 │   │   ├── supabase.ts               # Supabase client, reads VITE_SUPABASE_URL / VITE_SUPABASE_KEY
 │   │   ├── api.ts                    # apiFetch wrapper: attaches the Supabase JWT to every backend call, signs out on 401
 │   │   ├── queryApi.ts               # Calls the backend /query endpoint through apiFetch, sends the chosen model
-│   │   ├── allowedModels.ts          # Asks /health which models are allowed, keeps the chosen model for the tab (sessionStorage)
+│   │   ├── allowedModels.ts          # Allowed models from /health; remembers choice per tab (sessionstorage)
 │   │   ├── chatStore.ts              # Chat state: chats, groups, messages, saved in Supabase
 │   │   ├── parseAnswer.ts            # Turns answer text into paragraph and list blocks
 │   │   ├── chatApi.ts                # All Supabase calls for chat history (chats, messages, groups)
@@ -335,4 +335,5 @@ Model B verifies the token signature so a forged token cannot claim a role, whic
 | `vercel` | Hosting demo version only |
 
 **Workflow:** small changes go directly to `dev`, larger features use a `feat/*` branch merged into `dev` by PR. `dev` is then merged into `main` and cherry-picked to `vercel`, keeping the hosted demo in sync.
+
 ---
