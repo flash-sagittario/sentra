@@ -79,7 +79,7 @@ PyMuPDF4LLM handles text and headings, and pdfplumber handles bordered tables. A
 
 - Pages are joined before chunking, so a section keeps its "title > section" label across pages. Headers and footers are removed.
 - Tables continuing onto the next page are rejoined when columns match, and each piece repeats the column names.
-- **Open:** the licence terms for PyMuPDF (AGPL or commercial) and `pymupdf_layout` still need checking.
+- **Licence:** PyMuPDF and PyMuPDF4LLM are offered under AGPL or commercial terms. Sentra is licensed under AGPL-3.0 (see [README](./README.md)). In `pymupdf_layout` 2.x the layout code is part of PyMuPDF.
 
 ### Chunk size is counted in characters
 800 characters with 100 overlap (roughly 200 tokens). Changing it means re-ingesting and rerunning the tests.
