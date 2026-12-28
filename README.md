@@ -36,7 +36,7 @@ An experimental, role-gated Retrieval-Augmented Generation (RAG) framework evalu
 | Network | VCN (public + private subnets) | 2 VCNs |
 | Network | Load Balancer (L7, Flexible) | 1 instance, 10 Mbps |
 | Network | Outbound Data Transfer | 10 TB per month |
-| Compute | Compute VM (Docker, Nginx) | Ampere A1: up to 4 OCPUs, 24 GB; or 2 AMD VMs (1/8 OCPU, 1 GB each) |
+| Compute | Compute VM (Docker, Nginx) | Ampere A1: up to 2 OCPUs, 12 GB; or 2 AMD VMs (1/8 OCPU, 1 GB each) |
 | Storage | Block Volume (boot volume) | 200 GB total |
 | Storage | Object Storage | Always Free (20 GB) |
 | Secrets | Vault | Always Free |
