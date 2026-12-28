@@ -1,4 +1,4 @@
-import type { ModelId } from '../types/chat'
+import type { AccessLevel, ModelId } from '../types/chat'
 import { apiFetch, RequestTimeoutError, ServerUnreachableError } from './api'
 
 // TODO: confirm this matches NO_INFO_REPLY in the backend (main.py). Sources are hidden
@@ -29,6 +29,10 @@ export interface QueryChunk {
 export interface QueryResult {
   answer: string
   chunks: QueryChunk[]
+  /** cited files with who can view each one; empty for the no-info reply */
+  sources: { filename: string; access: AccessLevel }[]
+  /** who can view the whole answer, null without sources */
+  access: AccessLevel | null
   /** the model the backend actually ran; the chip shows this */
   model_used?: string
 }
@@ -74,18 +78,9 @@ export function failureOf(err: unknown): QueryFailure {
 // counts, so the word "Sources:" in the middle of an answer is never cut.
 const SOURCES_TAIL = /\n\nSources:[ \t]*([^\n]+?)\s*$/
 
-export interface SplitAnswer {
-  text: string
-  sources: string[]
-}
-
-// Splits the answer into the text to show and the files it relied on. No Sources block means
-// no sources: the backend already lists every retrieved file itself when the model gives no
-// usable USED line, so showing retrieved files here would show files the answer did not use.
-export function splitAnswer(answer: string): SplitAnswer {
-  if (answer.includes(NO_INFO_REPLY)) return { text: answer, sources: [] }
+// The answer text to show, without the Sources block: the files now come from result.sources.
+export function answerText(answer: string): string {
+  if (answer.includes(NO_INFO_REPLY)) return answer
   const match = SOURCES_TAIL.exec(answer)
-  if (!match) return { text: answer, sources: [] }
-  const names = match[1].split(',').map((n) => n.trim()).filter(Boolean)
-  return { text: answer.slice(0, match.index).trimEnd(), sources: [...new Set(names)] }
+  return match ? answer.slice(0, match.index).trimEnd() : answer
 }

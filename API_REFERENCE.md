@@ -95,6 +95,10 @@ Shape only, the values are illustrative:
       "similarity": 0.83
     }
   ],
+    "sources": [
+    {"filename": "<source>.pdf", "access": "hr"}
+  ],
+  "access": "hr",
   "model_used": "C"
 }
 ```
@@ -105,6 +109,9 @@ Shape only, the values are illustrative:
 | `chunks` | The chunks used to build the answer, nearest first. |
 | `chunks[].role` | The chunk's tag: `admin`, `hr`, `legal` or `public`. |
 | `chunks[].similarity` | Cosine similarity between the question and the chunk. Higher is closer. |
+| `sources` | The files the answer cited, each with `filename` and `access`. Empty for the refusal sentence. If the model does not report its files, all retrieved files are listed. |
+| `sources[].access` | Who can view the file: `all`, `hr`, `legal` or `admin`. A `public` chunk tag becomes `all`. |
+| `access` | Who can view all the cited files: `all`, `hr`, `legal` or `admin`. Mixed HR and Legal gives `admin`. `null` when `sources` is empty. |
 | `model_used` | The access model that ran for this request (`A`, `B` or `C`). It equals the requested model, or the server default when none was sent. |
 
 ### Status codes
@@ -156,6 +163,7 @@ What each role can receive in `chunks`:
 - There is **no `403` for restricted content** (the only `403` is a model that is not allowed). A question about a domain the role cannot see returns `200`, with the same JSON keys as any other response, built only from chunks the role is allowed to see. Nothing in the response reveals that restricted content exists. This was confirmed by the W4.3 tests.
 - Retrieval has no similarity floor, so a question with no relevant content also returns 5 chunks from the caller's allowed set.
 - A question with no matching content and a question about restricted content get the same fixed answer sentence, with no source list. Under Model B, `chunks` can be an empty list when the role filter removes everything, and the fixed sentence is returned without calling the language model.
+- `sources` and `access` are built only from the retrieved chunks. A refusal returns `"sources": []` and `"access": null`, so it reveals nothing extra.
 - Each request is independent. No conversation history is sent or stored, and the role is checked again on every call.
 - The client cannot change how many chunks are returned.
 - A token with a forged or altered role is rejected. Models A and B verify the token signature in FastAPI (Model A only to require a valid login). Model C passes the token to Supabase, which verifies it.

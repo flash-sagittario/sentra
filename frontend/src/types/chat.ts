@@ -20,6 +20,9 @@ export interface ChatSummary {
 
 export type ModelId = 'A' | 'B' | 'C'
 
+/** who can view a document: everyone, or one department (Admin can always view) */
+export type AccessLevel = 'all' | 'hr' | 'legal' | 'admin'
+
 export interface ChatMessage {
   /** a UUID, created in the browser when the question is sent */
   id: string
@@ -34,6 +37,10 @@ export interface ChatMessage {
   answeredAtMs?: number
   /** unique document filenames, empty when the answer is the no-info sentence */
   sources: string[]
+  /** level of the whole answer, computed by the backend; absent on old and no-source messages */
+  access?: AccessLevel
+  /** level of each cited file, keyed by filename */
+  sourceAccess?: Record<string, AccessLevel>
   model: ModelId
   /** the question was rejected or the request failed; such an answer is shown but never saved */
   failed?: boolean

@@ -40,6 +40,20 @@ Model B checks the token's signature and expiry locally, so it does not trust an
 ### CORS uses an explicit allowlist
 Allowed origins come from `FRONTEND_ORIGINS` (comma-separated), never `*`, so other websites cannot call the API from a user's browser. Deployment only needs the frontend URL added to this variable.
 
+### Access label on answers
+Each answer shows who can open the documents it cited. The backend computes it from the chunk tags, so the browser does not decide it.
+
+| Cited files | Label | Who can view |
+|---|---|---|
+| Public only | all roles | Everyone |
+| HR, with or without public | hr | Admin, HR |
+| Legal, with or without public | legal | Admin, Legal |
+| Admin, or both HR and Legal | admin | Admin |
+
+- Refusals have no label, so restricted and unanswerable questions still look the same.
+- If the model does not report which files it used, all retrieved files count. The label can then be stricter than needed, never looser for those files.
+- Clicking the label tints every file in the chat that the same people can open. Closing the side panel clears the tint.
+
 ---
 
 ## Retrieval and answers
@@ -106,7 +120,7 @@ RLS limits every row to its owner, because questions can be sensitive even when 
 The browser uses the user's own token, so the database enforces ownership under every access model. The service key would bypass RLS.
 
 ### Stored data
-- A message holds the question, answer, source filenames, model and role. Chunk content is not saved, to keep restricted text out of a second table.
+- A message holds the question, answer, source filenames, the access label of the answer and of each file, model and role. Chunk content is not saved, to keep restricted text out of a second table.
 - The database stamps the role from the token, so a browser cannot forge it. A user without a role cannot save messages (see [SETUP.md](./SETUP.md)).
 - The browser can edit only a message's content fields, not its ID, owner, chat or role. The `anon` role has no access.
 
@@ -140,6 +154,8 @@ Longer handbooks are realistic, and splitting or trimming meant reopening a revi
 - Anyone with Supabase dashboard access or the secret key can read chats. Chat text is not encrypted per user.
 - Saved answers are snapshots, so they remain visible to their owner after a role is lowered.
 - Role-based field or chunk encryption is not implemented.
+- Re-tagging is manual (manifest, delete rows, re-ingest). New answers get the new label, but saved answers keep their old one.
+- The browser saves the label, so owners could alter their own. It grants no access.
 
 **Evaluation**
 - With only 30 documents, uneven lengths affect cross-role precision comparisons.

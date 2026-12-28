@@ -4,7 +4,8 @@ import Icon from './Icon'
 import ShowMoreButton from './ShowMoreButton'
 import useCollapsible, { COLLAPSED_CLASS } from '../hooks/useCollapsible'
 import { parseAnswer, splitInline, type ListNode } from '../lib/parseAnswer'
-import type { ChatMessage } from '../types/chat'
+import { ACCESS_LABELS, ACCESS_VIEWERS } from '../lib/sources'
+import type { AccessLevel, ChatMessage } from '../types/chat'
 
 // Plain-text answers: blank line = new paragraph, "- " / "* " / "• " lines = bullets, "1. " lines =
 // numbered list (nested by indent), **keyword** = underlined keyword (never bold). lib/parseAnswer.ts
@@ -88,20 +89,22 @@ const PILL =
 
 interface Props {
   message: ChatMessage
-  scope: string
   /** outlined for a moment after a jump from the references panel */
   highlighted?: boolean
   onShowSources: (messageId: string) => void
+  /** the access pill was clicked: highlight the files this level can view */
+  onShowAccess: (level: AccessLevel) => void
   /** Retry on a failed answer: asks the same question again in this bubble */
   onRetry: (messageId: string) => void
   /** the answer arrived but was not saved: saves it again */
   onRetrySave: (messageId: string) => void
 }
 
-export default function AnswerBubble({ message, scope, highlighted = false, onShowSources, onRetry, onRetrySave }: Props) {
+export default function AnswerBubble({ message, highlighted = false, onShowSources, onShowAccess, onRetry, onRetrySave }: Props) {
   const answer = message.answer
   const { body, isLong, expanded, collapsed, toggle } = useCollapsible(answer)
   const count = message.sources.length
+  const access = message.access
   const noun = count === 1 ? 'reference' : 'references'
 
   return (
@@ -124,7 +127,6 @@ export default function AnswerBubble({ message, scope, highlighted = false, onSh
         )}
         <div className="mb-1.5 flex justify-between gap-4">
           <b className="font-semibold text-app-primary">Model {message.model}</b>
-          <span className="self-center font-mono text-micro text-app-text-dim">scope: {scope}</span>
         </div>
 
         {answer === null ? (
@@ -165,11 +167,23 @@ export default function AnswerBubble({ message, scope, highlighted = false, onSh
                   type="button"
                   onClick={() => onShowSources(message.id)}
                   aria-label={`Show ${count} ${noun} in the panel`}
-                  title="Open in the side panel"
+                  title="View the documents behind this answer"
                   className={PILL}
                 >
                   <Icon name="file" size={14} className="text-app-primary" />
                   {count} {noun}
+                </button>
+              )}
+              {access && (
+                <button
+                  type="button"
+                  onClick={() => onShowAccess(access)}
+                  aria-label={`Can view: ${ACCESS_VIEWERS[access]}. Highlight these documents in the panel`}
+                  title={`Can view: ${ACCESS_VIEWERS[access]}`}
+                  className={PILL}
+                >
+                  <Icon name={access === 'all' ? 'globe' : 'lock'} size={12} className="text-app-primary" />
+                  {ACCESS_LABELS[access]}
                 </button>
               )}
               {message.answeredAt && <span className="ml-auto font-mono text-micro text-app-text-dim">{message.answeredAt}</span>}

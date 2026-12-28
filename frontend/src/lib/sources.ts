@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types/chat'
+import type { AccessLevel, ChatMessage } from '../types/chat'
 
 /** id of the panel element, so the navbar button can point at it with aria-controls */
 export const SOURCES_PANEL_ID = 'sources-panel'
@@ -15,14 +15,28 @@ export interface SourceQuestion {
 export interface SourceRef {
   filename: string
   questions: SourceQuestion[]
+  /** who can view the file; unknown for files only cited by older messages */
+  access?: AccessLevel
+}
+
+export const ACCESS_LABELS: Record<AccessLevel, string> = { all: 'all roles', hr: 'hr', legal: 'legal', admin: 'admin' }
+export const ACCESS_VIEWERS: Record<AccessLevel, string> = { all: 'All roles', hr: 'Admin, HR', legal: 'Admin, Legal', admin: 'Admin' }
+
+/** true when everyone who may see an answer of this level may also view the file */
+export function canView(level: AccessLevel, file: AccessLevel | undefined) {
+  return file !== undefined && (level === 'admin' || file === 'all' || file === level)
 }
 
 // One entry per document, in order of first use. Messages without sources (loading, failed or
 // no-info answers) add nothing.
 export function sourceRefsFrom(messages: ChatMessage[]): SourceRef[] {
   const byName = new Map<string, SourceQuestion[]>()
+  const accessByName = new Map<string, AccessLevel>()
   for (const m of messages) {
     for (const filename of m.sources) {
+      // Messages are in time order, so the newest known level wins.
+      const access = m.sourceAccess?.[filename]
+      if (access) accessByName.set(filename, access)
       const questions = byName.get(filename) ?? []
       if (!questions.some((q) => q.messageId === m.id)) {
         questions.push({ messageId: m.id, question: m.question, askedAt: m.askedAt })
@@ -30,7 +44,7 @@ export function sourceRefsFrom(messages: ChatMessage[]): SourceRef[] {
       byName.set(filename, questions)
     }
   }
-  return [...byName].map(([filename, questions]) => ({ filename, questions }))
+  return [...byName].map(([filename, questions]) => ({ filename, questions, access: accessByName.get(filename) }))
 }
 
 // "report.final.pdf" -> stem "report.final", ext ".pdf". A leading dot is not an extension.

@@ -106,6 +106,8 @@ Expected: a path ending in `venv/Scripts/python` (or `venv/bin/python`).
 
    `reingest.sql` is not part of a fresh setup. It was used once to back up and replace the old chunks.
 
+      **Already set up before the access label was added?** Run `add_access_label.sql` once, before starting the updated app. A fresh setup does not need it, because `chat_history.sql` already creates the columns.
+
    The chat history tables are separate from the document tables, so nothing needs to be ingested for them. `chat_history.sql` must run after `create_tables.sql` but does not depend on the other files.
 
 3. Create the four demo users (Admin, HR, Legal, Employee) in Supabase Auth. Set each user's `role` in **`app_metadata`**, for example `{"role": "hr"}`. The RLS policy reads the role from there. `user_metadata` is not used for access, because users can edit it.
@@ -140,7 +142,7 @@ The role saved with each message is filled in by the database from the JWT, so t
 ### Chat history: what to expect
 
 - **There is no sample data.** The old sample messages are gone. After setup the sidebar starts empty, and a chat appears once someone signs in and asks a question.
-- **Re-running `chat_history.sql` is safe**, but it does not change the columns of tables that already exist. Policies, grants, triggers and functions are replaced with the current version.
+- **Re-running `chat_history.sql` is safe.** It adds missing columns listed with `add column if not exists`, but does not alter existing columns. Policies, grants, triggers and functions are replaced with the current version.
 - **Starting over.** While the tables are empty (or you are happy to lose every saved chat), run:
 
   ```sql
@@ -321,6 +323,7 @@ The same prompt and the same generation model are used for all three, so differe
 | "A group with that name already exists." (error code `23505`). | Group names are unique per person, ignoring capitals and outer spaces. | Expected. Choose another name. |
 | `permission denied for table chats` (or `chat_groups`, `messages`). | `chat_history.sql` was not run, or it stopped before the grants. | Run it again. It is safe to re-run. |
 | `relation "public.chats" does not exist`. | `chat_history.sql` was not run. | Run it in the SQL editor. |
+| "Could not load this chat" after an update. | The `access` and `source_access` columns may be missing from `messages`. | Run `add_access_label.sql` in the SQL editor, then refresh. |
 | The sidebar is empty after sign-in. | There is no sample data any more. | Expected. Ask a question to create a chat. |
 | Admin cannot see another user's chat. | Chat history is owner-only by design. | Expected. Not a bug. |
 | Ingestion fails with `Could not find the 'embedding_model' column`. | The column is missing from `chunks`. | Run the `alter table` statement in [Database Setup](#️-database-setup), then run `ingest.py` again. |
