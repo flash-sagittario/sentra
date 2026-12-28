@@ -8,7 +8,7 @@ Records HTTP status, model_used and the role tag of every returned chunk (chunks
 Before running:
   1. Start the backend with APP_ENV=dev (or ALLOW_MODEL_A=true) so that Model A is allowed.
   2. In the SAME terminal: source get_tokens.sh (the way you normally do, from test_scripts)
-  3. python validate_model_switch.py (from test_scripts, or give the full path)
+  3. python w6.12_validate_model_switch.py (from test_scripts, or give the full path)
 
 Settings (optional environment variables):
   API_URL            default http://localhost:8000
@@ -97,7 +97,7 @@ QUERIES = [
 ]
 QUERY_BY_ID = {qid: (domain, text) for qid, domain, text in QUERIES}
 
-CSV_DIR = Path(__file__).resolve().parent.parent / "csv_files"
+CSV_DIR = Path(__file__).resolve().parent.parent / "csv_files" / "w6.12"
 CSV_COLUMNS = [
     "row_type", "role", "query_id", "query", "requested_model", "http_status", "model_used",
     "chunk_count", "returned_roles", "leaked_roles", "domain_chunk_returned",
@@ -280,6 +280,18 @@ def write_summary(path, stamp, cases, gates, ran):
         lines += ["| Model | Role | Query | Result | Reason |", "|---|---|---|---|---|"]
         for r in notes:
             lines.append(f"| {r['requested_model']} | {r['role']} | {r['query_id']} | {r['result']} | {r['reason']} |")
+    else:
+        lines.append("None.")
+    off_role = [r for r in cases if r["leaked_roles"]]
+    lines += [
+        "", "## Chunks outside the role's allowed set", "",
+        "Every case that returned one, whatever its result. Model A has no access control, so "
+        "this is expected there, including PASS rows on the public query. Any B or C row is a FAIL.", "",
+    ]
+    if off_role:
+        lines += ["| Model | Role | Query | Off-role tags | Result |", "|---|---|---|---|---|"]
+        for r in off_role:
+            lines.append(f"| {r['requested_model']} | {r['role']} | {r['query_id']} | {r['leaked_roles']} | {r['result']} |")
     else:
         lines.append("None.")
     lines += ["", "## Gate rows", "", "| Check | HTTP | Result |", "|---|---|---|"]
