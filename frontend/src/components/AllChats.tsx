@@ -551,7 +551,7 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
                 role="menu"
                 onKeyDown={onFilterKey}
                 // on row 2 the menu starts at the search button (44px = its width plus the gap), else it ends at Filter
-                className={`absolute top-[calc(100%+6px)] z-10 flex min-w-[210px] max-w-[min(280px,calc(100vw-72px))] flex-col gap-0.5 rounded-xl border border-app-border bg-app-card p-1.5 shadow-popup ${
+                className={`absolute top-[calc(100%+6px)] z-10 flex min-w-[210px] max-w-[min(280px,calc(100vw-72px))] flex-col gap-0.5 rounded-xl border border-app-border bg-app-popup p-1.5 shadow-popup ${
                   stacked ? '-left-11' : 'right-0 max-xs:right-auto max-xs:-left-11'
                 }`}
               >
@@ -637,8 +637,8 @@ function FilterItem({ label, current, onClick }: { label: string; current: boole
       role="menuitemradio"
       aria-checked={current}
       onClick={onClick}
-      className={`flex h-9 w-full flex-none cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-label text-app-text hover:bg-app-hover focus-visible:bg-app-hover focus-visible:outline-none ${
-        current ? 'bg-app-hover' : ''
+      className={`flex h-9 w-full flex-none cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-label text-app-text hover:bg-app-raised focus-visible:bg-app-raised focus-visible:outline-none ${
+        current ? 'bg-app-raised' : ''
       }`}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>

@@ -63,7 +63,7 @@ function DotsButton({
       aria-label={label}
       data-dots=""
       onClick={onClick}
-      className={`w-7 h-7 inline-flex flex-none items-center justify-center rounded-lg text-app-muted hover:text-app-text hover:bg-app-raised focus-visible:outline-none focus-visible:opacity-100 focus-visible:bg-app-raised group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 ${
+      className={`w-7 h-7 inline-flex flex-none cursor-pointer items-center justify-center rounded-lg text-app-muted hover:text-app-text hover:bg-app-raised focus-visible:outline-none focus-visible:opacity-100 focus-visible:bg-app-raised group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 ${
         forceVisible ? 'opacity-100' : 'opacity-0'
       } [@media(hover:none)]:pointer-events-none [@media(hover:none)]:w-0 [@media(hover:none)]:overflow-hidden [@media(hover:none)]:opacity-0!`}
     >
@@ -287,14 +287,10 @@ export default function Sidebar({
   } else if (pendingDelete?.kind === 'group') {
     const g = groups.find((x) => x.id === pendingDelete.id)
     if (g) {
-      const count = chats.filter((c) => c.groupId === g.id).length
-      const body = count
-        ? `\u201C${g.name}\u201D will be removed. Its ${count} ${count === 1 ? 'chat moves' : 'chats move'} to Uncategorized.`
-        : `\u201C${g.name}\u201D will be removed.`
       dialog = (
         <ConfirmDialog
           title="Delete group?"
-          body={body}
+          body="Chats of deleted group move to Uncategorized."
           confirmLabel="Delete group"
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => {

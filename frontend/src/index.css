@@ -4,6 +4,7 @@
   /* App colors: these hold the values. Use app-* in all new code. */
   --color-app-bg: #0a0a0a;
   --color-app-card: #101010;
+  --color-app-popup: #1c1c1c; /* pop-up menus and dialogs only */
   --color-app-raised: #282828;
   --color-app-border: #333333;
   --color-app-border-strong: #4a4a4a;

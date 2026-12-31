@@ -9,8 +9,7 @@ interface Props {
   onCancel: () => void
 }
 
-// Spacing is a flex column with gaps (no margins), so title, text and buttons can never
-// collapse into each other. Phone sizes (below 450px) come from the max-xs variant.
+// Compact dialog, the same on all screen sizes: title with a divider, message, then small buttons.
 export default function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }: Props) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -24,7 +23,7 @@ export default function ConfirmDialog({ title, body, confirmLabel, onConfirm, on
 
   return createPortal(
     <div
-      className="fixed inset-0 z-60 grid place-items-center p-5 max-xs:p-4 bg-black/55 font-ui text-sm leading-normal text-app-text antialiased"
+      className="fixed inset-0 z-60 grid place-items-center p-5 bg-black/60 font-ui text-sm leading-normal text-app-text antialiased"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel()
       }}
@@ -33,25 +32,23 @@ export default function ConfirmDialog({ title, body, confirmLabel, onConfirm, on
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-120 flex flex-col gap-5 max-xs:gap-4 p-8 max-xs:p-5 bg-app-card border border-app-border rounded-[20px] max-xs:rounded-2xl shadow-card"
+        className="w-full max-w-100 bg-app-popup border border-app-border rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
       >
-        <div className="flex flex-col gap-3 max-xs:gap-2">
-          <h4 className="text-xl max-xs:text-base font-bold leading-tight">{title}</h4>
-          <p className="text-lead max-xs:text-label leading-relaxed text-app-text-dim">{body}</p>
-        </div>
-        <div className="flex justify-end gap-3 max-xs:gap-2">
+        <h4 className="p-3.5 border-b border-app-border text-lg font-bold leading-[1.3]">{title}</h4>
+        <p className="px-3.5 pt-3.5 pb-5.5 text-sm leading-[1.6] text-app-text-dim wrap-anywhere">{body}</p>
+        <div className="flex justify-end gap-2 px-3.5 pb-3.5">
           <button
             type="button"
             autoFocus
             onClick={onCancel}
-            className="h-11 max-xs:h-10 px-5.5 max-xs:px-4 rounded-full border border-app-border text-label font-semibold cursor-pointer hover:bg-app-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+            className="h-8 px-3 rounded-lg border border-app-border text-label font-semibold cursor-pointer hover:bg-app-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="h-11 max-xs:h-10 px-5.5 max-xs:px-4 rounded-full border border-app-error bg-transparent text-app-error text-label font-semibold cursor-pointer hover:bg-app-error/14 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+            className="h-8 px-3 rounded-lg border border-app-error bg-transparent text-app-error text-label font-semibold cursor-pointer hover:bg-app-error/14 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
           >
             {confirmLabel}
           </button>

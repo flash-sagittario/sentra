@@ -26,10 +26,10 @@ interface Props {
 }
 
 const POP =
-  'fixed z-50 flex flex-col gap-0.5 p-1.5 bg-app-card border border-app-border rounded-xl shadow-popup outline-none font-ui text-app-text antialiased max-h-[calc(100dvh-16px)] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-app-raised)_transparent]'
+  'fixed z-50 flex flex-col gap-0.5 p-1.5 bg-app-popup border border-app-border rounded-xl shadow-popup outline-none font-ui text-app-text antialiased max-h-[calc(100dvh-16px)] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-app-raised)_transparent]'
 
 const ITEM =
-  'flex-none w-full h-9 inline-flex items-center justify-start gap-2.5 px-2.5 rounded-lg text-label text-left cursor-pointer hover:bg-app-hover focus-visible:bg-app-hover focus-visible:outline-none'
+  'flex-none w-full h-9 inline-flex items-center justify-start gap-2.5 px-2.5 rounded-lg text-label text-left cursor-pointer hover:bg-app-raised focus-visible:bg-app-raised focus-visible:outline-none'
 
 function MenuItem({
   icon,
@@ -56,7 +56,7 @@ function MenuItem({
       aria-haspopup={submenu ? 'menu' : undefined}
       aria-expanded={submenu ? expanded : undefined}
       onClick={onClick}
-      className={`${ITEM} ${danger ? 'text-app-error' : 'text-app-text'} ${current ? 'bg-app-hover' : ''}`}
+      className={`${ITEM} ${danger ? 'text-app-error' : 'text-app-text'} ${current ? 'bg-app-raised' : ''}`}
     >
       {icon && <Icon name={icon} size={16} />}
       <span className="flex-1 min-w-0 truncate">{label}</span>

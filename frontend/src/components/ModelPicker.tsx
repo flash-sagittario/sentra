@@ -82,7 +82,7 @@ export default function ModelPicker({ model, onChange, opensDown, disabled = fal
             role="menu"
             aria-label="Access model"
             onKeyDown={onListKey}
-            className={`absolute right-0 z-40 flex w-[min(360px,90vw)] flex-col gap-1 rounded-[14px] border border-app-border bg-app-card p-2 shadow-popup max-xs:fixed max-xs:inset-x-0 max-xs:top-auto max-xs:bottom-0 max-xs:w-auto max-xs:animate-sheet-up max-xs:rounded-t-2xl max-xs:rounded-b-none max-xs:border-x-0 max-xs:border-b-0 max-xs:px-2 max-xs:pt-6 max-xs:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-xs:shadow-sheet max-xs:before:absolute max-xs:before:top-2 max-xs:before:left-1/2 max-xs:before:h-1 max-xs:before:w-9 max-xs:before:-ml-[18px] max-xs:before:rounded-sm max-xs:before:bg-app-border-strong motion-reduce:animate-none ${
+            className={`absolute right-0 z-40 flex w-[min(360px,90vw)] flex-col gap-1 rounded-[14px] border border-app-border bg-app-popup p-2 shadow-popup max-xs:fixed max-xs:inset-x-0 max-xs:top-auto max-xs:bottom-0 max-xs:w-auto max-xs:animate-sheet-up max-xs:rounded-t-2xl max-xs:rounded-b-none max-xs:border-x-0 max-xs:border-b-0 max-xs:px-2 max-xs:pt-6 max-xs:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-xs:shadow-sheet max-xs:before:absolute max-xs:before:top-2 max-xs:before:left-1/2 max-xs:before:h-1 max-xs:before:w-9 max-xs:before:-ml-[18px] max-xs:before:rounded-sm max-xs:before:bg-app-border-strong motion-reduce:animate-none ${
               opensDown ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]'
             }`}
           >
@@ -99,13 +99,13 @@ export default function ModelPicker({ model, onChange, opensDown, disabled = fal
                     setOpen(false)
                     trigger.current?.focus()
                   }}
-                  className={`inline-flex w-full cursor-pointer items-start gap-3 rounded-[10px] p-3 text-left hover:bg-app-hover focus-visible:bg-app-hover focus-visible:outline-none ${
-                    on ? 'bg-app-hover' : ''
+                  className={`group inline-flex w-full cursor-pointer items-start gap-3 rounded-[10px] p-3 text-left hover:bg-app-raised focus-visible:bg-app-raised focus-visible:outline-none ${
+                    on ? 'bg-app-raised' : ''
                   }`}
                 >
                   <span
                     className={`grid size-8 flex-none place-items-center rounded-lg font-mono text-label ${
-                      on ? 'bg-app-primary font-bold text-app-bg' : 'bg-app-raised text-app-text-dim'
+                      on ? 'bg-app-primary font-bold text-app-bg' : 'bg-app-raised text-app-text-dim group-hover:bg-app-border group-focus-visible:bg-app-border'
                     }`}
                   >
                     {o.id}
