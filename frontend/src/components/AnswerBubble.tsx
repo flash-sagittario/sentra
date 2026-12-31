@@ -11,7 +11,7 @@ import type { AccessLevel, ChatMessage } from '../types/chat'
 // numbered list (nested by indent), **keyword** = underlined keyword (never bold). lib/parseAnswer.ts
 // reads the text into blocks; everything is rendered as React text, never as HTML.
 // The mockup's keyword style: white text with a 2px primary underline, 3px below the text.
-const KEYWORD = 'text-white underline decoration-app-primary decoration-2 underline-offset-[3px]'
+const KEYWORD = 'text-app-text underline decoration-app-primary decoration-2 underline-offset-[3px]'
 
 function Inline({ text }: { text: string }) {
   return (
