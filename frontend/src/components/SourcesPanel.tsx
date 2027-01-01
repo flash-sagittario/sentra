@@ -328,11 +328,11 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, viewable, to
     const rows = filterRefs(refs, term)
     bar = (
       <>
-        <button type="button" data-nav data-focus="files" onClick={() => go(FILES, 'back')} className={`${BAR_BUTTON} -ml-2 text-app-muted`}>
+        <button type="button" data-nav data-focus="files" onClick={() => go(FILES, 'back')} className={`${BAR_BUTTON} -ml-2 text-app-text-dim`}>
           Files
         </button>
         {refs.length > 1 && !term && (
-          <button type="button" data-nav onClick={toggleAll} className={`${BAR_BUTTON} text-app-text-dim`}>
+          <button type="button" data-nav onClick={toggleAll} className={`${BAR_BUTTON} text-app-muted`}>
             {refs.every((r) => collapsed.has(r.filename)) ? 'Expand all' : 'Collapse all'}
           </button>
         )}
@@ -386,7 +386,6 @@ export default function SourcesPanel({ refs, open, chatKey, reveal, viewable, to
                         }`}
                       >
                         <span className="line-clamp-2 min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]">{q.question}</span>
-                        <span className="flex-none pt-0.5 font-mono text-micro text-app-muted">{q.askedAt}</span>
                       </button>
                     ))}
                   </div>
