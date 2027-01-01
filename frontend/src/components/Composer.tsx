@@ -89,7 +89,8 @@ export default function Composer({ busy, model, onModelChange, onSend, centered,
     const el = e.currentTarget
     setValue(el.value)
     fit(el)
-    if (el.scrollHeight > ROW_PX + 4) setMulti(true)
+    if (el.value === '') setMulti(false)
+    else if (el.scrollHeight > ROW_PX + 4) setMulti(true)
     // Open the notice at the moment the text crosses the limit (typing or pasting).
     if (countChars(el.value) > MAX_QUERY_CHARS && !over) setNoticeOpen(true)
   }
