@@ -34,7 +34,7 @@ function Line({ width, height, tone }: { width: string; height: string; tone: st
 
 function DateChip() {
   return (
-    <div aria-hidden="true" className={`self-center rounded-lg bg-app-hover px-3 py-1 ${PULSE}`}>
+    <div aria-hidden="true" className={`self-center rounded-[10px] bg-app-hover px-3 py-1.5 ${PULSE}`}>
       <Bar className="my-[3px] h-2.5 w-14 bg-app-border" />
     </div>
   )
