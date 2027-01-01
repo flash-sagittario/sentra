@@ -13,11 +13,12 @@ import type { AccessLevel, ChatMessage } from '../types/chat'
 // The mockup's keyword style: white text with a 2px primary underline, 3px below the text.
 const KEYWORD = 'text-app-text underline decoration-app-primary decoration-2 underline-offset-[3px]'
 
-function Inline({ text }: { text: string }) {
+// plain: show keywords as normal text (the asterisks are still removed)
+function Inline({ text, plain = false }: { text: string; plain?: boolean }) {
   return (
     <>
       {splitInline(text).map((s, i) =>
-        s.keyword ? (
+        s.keyword && !plain ? (
           <span key={i} className={KEYWORD}>
             {s.text}
           </span>
@@ -31,29 +32,52 @@ function Inline({ text }: { text: string }) {
 
 const LIST_ITEM = 'mb-1.5 pl-1 leading-6 marker:font-semibold marker:text-app-primary'
 
-function Lines({ text }: { text: string }) {
+function Lines({ text, plain }: { text: string; plain?: boolean }) {
   return (
     <>
       {text.split('\n').map((l, j) => (
         <Fragment key={j}>
           {j > 0 && <br />}
-          <Inline text={l} />
+          <Inline text={l} plain={plain} />
         </Fragment>
       ))}
     </>
   )
 }
 
-function ListView({ list, depth = 0 }: { list: ListNode; depth?: number }) {
+// Words too common to show which list item a question is about.
+const COMMON_WORDS = new Set(
+  'the and for are was were what which who how when where does did can must will with from that this have has all any list our your their there much many give tell about'.split(' '),
+)
+
+function wordsOf(text: string) {
+  return new Set((text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !COMMON_WORDS.has(w)))
+}
+
+// The one item the question points at: a question word found in that item and in no other.
+// -1 when the question points at no item, or at more than one.
+function askedItem(list: ListNode, question: Set<string>) {
+  const items = list.items.map((item) => wordsOf(item.text))
+  const found = new Set<number>()
+  for (const word of question) {
+    const hits = items.flatMap((words, i) => (words.has(word) ? [i] : []))
+    if (hits.length === 1) found.add(hits[0])
+  }
+  return found.size === 1 ? [...found][0] : -1
+}
+
+function ListView({ list, question, depth = 0, plain = false }: { list: ListNode; question: Set<string>; depth?: number; plain?: boolean }) {
+  // in a list of 2 or more items, only the item the question asks about may be underlined
+  const asked = list.items.length > 1 ? askedItem(list, question) : 0
   const Tag = list.ordered ? 'ol' : 'ul'
   const marker = list.ordered ? 'list-decimal' : depth === 0 ? 'list-disc' : 'list-[circle]'
   return (
     <Tag start={list.ordered ? list.start : undefined} className={`list-outside pl-5.5 ${marker} ${depth === 0 ? 'mb-3' : 'mt-1.5'}`}>
       {list.items.map((item, j) => (
         <li key={j} className={LIST_ITEM}>
-          <Lines text={item.text} />
+          <Lines text={item.text} plain={plain || j !== asked} />
           {item.children.map((child, k) => (
-            <ListView key={k} list={child} depth={depth + 1} />
+            <ListView key={k} list={child} question={question} depth={depth + 1} plain={plain || j !== asked} />
           ))}
         </li>
       ))}
@@ -61,12 +85,13 @@ function ListView({ list, depth = 0 }: { list: ListNode; depth?: number }) {
   )
 }
 
-function AnswerText({ text }: { text: string }) {
+function AnswerText({ text, question }: { text: string; question: string }) {
+  const words = wordsOf(question)
   return (
     <>
       {parseAnswer(text).map((block, i) =>
         block.kind === 'list' ? (
-          <ListView key={i} list={block.list} />
+          <ListView key={i} list={block.list} question={words} />
         ) : (
           <p key={i} className="mb-3 leading-6">
             <Lines text={block.lines.join('\n')} />
@@ -145,10 +170,10 @@ export default function AnswerBubble({ message, highlighted = false, onShowSourc
               ref={body}
               className={`tracking-[0.012em] [&>:last-child]:mb-0 ${collapsed ? COLLAPSED_CLASS : ''}`}
             >
-              <AnswerText text={answer} />
+              <AnswerText text={answer} question={message.question} />
             </div>
             
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               {isLong && <ShowMoreButton expanded={expanded} onClick={toggle} className="flex-none" />}
               {message.failed && message.retryable && (
                 <button type="button" onClick={() => onRetry(message.id)} aria-label="Retry sending this question" className={PILL}>
@@ -162,29 +187,33 @@ export default function AnswerBubble({ message, highlighted = false, onShowSourc
                   Not saved. Retry.
                 </button>
               )}
-              {count > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onShowSources(message.id)}
-                  aria-label={`Show ${count} ${noun} in the panel`}
-                  title="View the documents behind this answer"
-                  className={PILL}
-                >
-                  <Icon name="file" size={14} className="text-app-primary" />
-                  {count} {noun}
-                </button>
-              )}
-              {access && (
-                <button
-                  type="button"
-                  onClick={() => onShowAccess(access)}
-                  aria-label={`Can view: ${ACCESS_VIEWERS[access]}. Highlight these documents in the panel`}
-                  title={`Can view: ${ACCESS_VIEWERS[access]}`}
-                  className={PILL}
-                >
-                  <Icon name={access === 'all' ? 'globe' : 'lock'} size={12} className="text-app-primary" />
-                  {ACCESS_LABELS[access]}
-                </button>
+              {(count > 0 || access) && (
+                <div className="flex max-w-full flex-wrap items-center gap-2">
+                  {count > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onShowSources(message.id)}
+                      aria-label={`Show ${count} ${noun} in the panel`}
+                      title="View the documents behind this answer"
+                      className={PILL}
+                    >
+                      <Icon name="file" size={14} className="text-app-primary" />
+                      {count} {noun}
+                    </button>
+                  )}
+                  {access && (
+                    <button
+                      type="button"
+                      onClick={() => onShowAccess(access)}
+                      aria-label={`Can view: ${ACCESS_VIEWERS[access]}. Highlight these documents in the panel`}
+                      title={`Can view: ${ACCESS_VIEWERS[access]}`}
+                      className={PILL}
+                    >
+                      <Icon name={access === 'all' ? 'globe' : 'lock'} size={12} className="text-app-primary" />
+                      {ACCESS_LABELS[access]}
+                    </button>
+                  )}
+                </div>
               )}
               {message.answeredAt && <span className="ml-auto font-mono text-micro text-app-text-dim">{message.answeredAt}</span>}
             </div>

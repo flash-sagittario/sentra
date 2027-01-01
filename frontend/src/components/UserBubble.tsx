@@ -10,7 +10,7 @@ export default function UserBubble({ text, time }: { text: string; time: string 
         <div ref={body} className={collapsed ? COLLAPSED_CLASS : ''}>
           {text}
         </div>
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-2 flex items-center gap-2">
           {isLong && <ShowMoreButton expanded={expanded} onClick={toggle} tone="soft" />}
           <span className="ml-auto font-mono text-micro text-app-text-dim">{time}</span>
         </div>
