@@ -190,6 +190,9 @@ export default function Chat({ session, view }: { session: Session; view: View }
   // Like the mockup: on wide screens the navbar is hidden while the sidebar is open and no chat
   // is open, because the sidebar already shows the logo and New chat there.
   const navHidden = isDock && open && activeChatId === null
+  // On All chats the sidebar button sits on the title's row. Not while the load-error banner is
+  // showing, because the floating button would cover it.
+  const navOverlay = view === 'all' && !navHidden && store.status !== 'error'
 
   // The references panel belongs to the open chat, so it only shows while a chat is open.
   const showDocs = docsOpen && activeChat !== undefined
@@ -479,6 +482,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
             onDeleteChat={deleteChat}
             loading={chatState === 'loading'}
             fade={view === 'chat' && chatState !== 'error'}
+            overlay={navOverlay}
           />
 
           {store.status === 'error' && <Banner text="Could not load your chats." actionLabel="Try again" onAction={store.retryLoad} />}
@@ -517,7 +521,7 @@ export default function Chat({ session, view }: { session: Session; view: View }
             <main className={`flex-1 min-h-0 overflow-y-auto ${THIN_SCROLLBAR} px-3.5 pb-6 dock:px-8 ${view === 'all' ? '' : navHidden ? 'pt-15' : 'pt-6'}`}>
               {view === 'upload' && <Placeholder title="Upload documents" note="Built in a later step. Visible to Admin only." />}
               {view === 'audit' && <Placeholder title="Audit log" note="Built in a later step. Visible to Admin only." />}
-              {view === 'all' && <AllChats navHidden={navHidden} store={store} onOpenChat={selectChat} onDeleteChat={deleteChat} onDeleteChats={deleteChats} />}
+              {view === 'all' && <AllChats besideToggle={navOverlay} store={store} onOpenChat={selectChat} onDeleteChat={deleteChat} onDeleteChats={deleteChats} />}
             </main>
           )}
         </div>

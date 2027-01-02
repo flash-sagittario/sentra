@@ -30,13 +30,15 @@ interface Props {
   loading?: boolean
   /** true on the chat page: a soft fade under the bar so messages are not cut off sharply */
   fade?: boolean
+  /** true on All chats: the bar floats over the page, so the sidebar button shares the title's row */
+  overlay?: boolean
 }
 
 const noop = () => {}
 
 // Top bar of the chat page: sidebar toggle, the open chat's title (click for the same chat menu
 // as the sidebar rows, rename happens in place) and the referenced documents button.
-export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggleDocs, docsButtonRef, showToggle, store, onOpenSidebar, onDeleteChat, loading = false, fade = false }: Props) {
+export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggleDocs, docsButtonRef, showToggle, store, onOpenSidebar, onDeleteChat, loading = false, fade = false, overlay = false }: Props) {
   const [menu, setMenu] = useState<{ id: string; trigger: HTMLElement } | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -74,7 +76,9 @@ export default function ChatNavbar({ hidden, chat, docsOpen, docsCount, onToggle
   }
 
   return (
-    <header className={`flex-none flex items-start gap-1 h-[52px] px-2 pt-3.5 ${fade ? NAV_FADE : ''}`}>
+    <header
+      className={`flex items-start gap-1 px-2 ${overlay ? 'absolute top-0 left-0 z-16 pt-6' : 'h-[52px] flex-none pt-3.5'} ${fade ? NAV_FADE : ''}`}
+    >
       {showToggle && (
         <button
           type="button"

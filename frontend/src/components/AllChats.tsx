@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import ConfirmDialog from './ConfirmDialog'
 import ContextMenu, { type MenuTarget } from './ContextMenu'
@@ -15,10 +15,39 @@ const RENAME_LENGTH = 40 // same as the rename box in the sidebar
 const LONG_PRESS_MS = 450
 // The search box moves to its own row when the title, filter and Select button leave less than this much room for it.
 const SEARCH_ROOM = 280
+// When the title shares its row with the sidebar button, search moves down if it would get less than this.
+const SEARCH_MIN = 200
+// Applied one at a time, only until the header row fits.
+const LEVELS = ['data-c1', 'data-c2', 'data-c3']
+
+// Start the row in line with the centred content, but never closer than 12px to the sidebar button.
+const BESIDE =
+  'pr-3.5 pl-[max(14px,calc(42px+50%-50cqw))] dock:pl-[max(14px,calc(24px+50%-50cqw))] data-[c3]:gap-1 data-[c3]:pr-0'
+// A control that turns into a square icon button.
+const SQUARE_C1 = 'group-data-[c1]/head:w-9 group-data-[c1]/head:px-0'
+
+// Width the row needs. The search button or box is counted separately, as searchWidth.
+function rowNeeds(row: HTMLElement, searchWidth: number) {
+  const css = getComputedStyle(row)
+  const widths = Array.from(row.children)
+    .filter((c): c is HTMLElement => c instanceof HTMLElement && !c.hasAttribute('data-search'))
+    .map((c) => c.offsetWidth)
+  if (searchWidth > 0) widths.push(searchWidth)
+  const gaps = (parseFloat(css.columnGap) || 0) * (widths.length - 1)
+  return widths.reduce((a, b) => a + b, gaps) + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)
+}
+
+function shrinkToFit(row: HTMLElement, searchWidth: number) {
+  LEVELS.forEach((l) => row.removeAttribute(l))
+  for (const level of LEVELS) {
+    if (rowNeeds(row, searchWidth) <= row.clientWidth) return
+    row.setAttribute(level, '')
+  }
+}
 
 interface Props {
-  /** true when the top navbar is not shown, so the page needs more space above its header */
-  navHidden: boolean
+  /** true when the sidebar button floats at the left of the title's row */
+  besideToggle: boolean
   store: ChatStore
   /** opens the chat (the same function the sidebar uses) */
   onOpenChat: (id: string) => void
@@ -143,7 +172,7 @@ function Row({
   )
 }
 
-export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, onDeleteChats }: Props) {
+export default function AllChats({ besideToggle, store, onOpenChat, onDeleteChat, onDeleteChats }: Props) {
   const { chats, groups } = store
   const goTo = useNavigate()
   const location = useLocation()
@@ -169,6 +198,7 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
   const [stacked, setStacked] = useState(false)
 
   const headerRef = useRef<HTMLDivElement>(null)
+  const selectRowRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
   const selectButton = useRef<HTMLButtonElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -228,7 +258,7 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
     const header = headerRef.current
     const found: (HTMLElement | null)[] = [titleRef.current, filterWrap.current, selectButton.current]
     const parts = found.filter((p): p is HTMLElement => p !== null)
-    if (!header || parts.length < 3) return
+    if (besideToggle || !header || parts.length < 3) return
     const measure = () => {
       const used = parts.reduce((sum, p) => sum + p.offsetWidth, 0)
       // 24 = three gaps of 8, 12 = space left of the search box, 28 = the header's side padding
@@ -240,10 +270,34 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
     ro.observe(header)
     parts.forEach((p) => ro.observe(p))
     return () => ro.disconnect()
-  }, [selecting])
+  }, [selecting, besideToggle])
+
+  // ---- beside the sidebar button: everything stays on one row, shrinking only as far as needed ----
+  useLayoutEffect(() => {
+    if (!besideToggle) return
+    const row = selecting ? selectRowRef.current : headerRef.current
+    if (!row) return
+    const fit = () => {
+      if (selecting) return shrinkToFit(row, 0)
+      LEVELS.forEach((l) => row.removeAttribute(l))
+      const ownRow = searchOpen && rowNeeds(row, SEARCH_MIN) > row.clientWidth
+      setSearchOwnRow(ownRow)
+      setStacked(false)
+      shrinkToFit(row, ownRow ? 0 : searchOpen ? SEARCH_MIN : 36)
+    }
+    const ro = new ResizeObserver(fit)
+    ro.observe(row)
+    fit()
+    void document.fonts.ready.then(fit)
+    return () => {
+      ro.disconnect()
+      // or the buttons would stay icon-only after the sidebar opens
+      LEVELS.forEach((l) => row.removeAttribute(l))
+    }
+  })
 
   // With no room beside them, an open search box takes the place of the filter and Select.
-  const searchTakesOver = searchOpen && searchOwnRow
+  const searchTakesOver = !besideToggle && searchOpen && searchOwnRow
 
   // ---- group filter menu ----------------------------------------------------------------------
   useEffect(() => {
@@ -449,30 +503,30 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
 
   return (
     <>
-      {/* Sticky bar across the whole page width. With no navbar, -top-9 lets 36px of the 60px top space
-          scroll away, so 24px stays. z-15: above the rows' buttons, below the sidebar overlay. */}
+      {/* Sticky bar across the whole page width. It starts where it sticks, 24px from the top.
+          z-15: above the rows' buttons, below the sidebar overlay. */}
       <div
-        className={`sticky z-15 -mx-3.5 bg-app-bg bg-fixed px-3.5 pb-4 [--sbw:0px] dock:-mx-8 dock:px-8 ${HATCH} ${FADE_BELOW} ${
-          navHidden ? '-top-9 pt-15' : 'top-0 pt-6'
-        }`}
+        className={`@container sticky top-0 z-15 -mx-3.5 bg-app-bg bg-fixed px-3.5 pt-6 pb-4 [--sbw:0px] dock:-mx-8 dock:px-8 ${HATCH} ${FADE_BELOW}`}
       >
         <div className="mx-auto w-full max-w-[960px]">
       {selecting ? (
-        <div className="flex min-h-9 items-center gap-2 px-3.5">
-          <span className="mr-auto text-lead font-semibold">{picked.length} selected</span>
+        <div ref={selectRowRef} className={`group/head flex min-h-9 items-center gap-2 ${besideToggle ? BESIDE : 'px-3.5'}`}>
+          <span className="mr-auto whitespace-nowrap text-lead font-semibold">{picked.length} selected</span>
           {!allPicked && matches.length > 0 && (
-            <button type="button" onClick={() => setSelected(new Set(matches.map((c) => c.id)))} className={TB}>
-              Select all
+            <button type="button" onClick={() => setSelected(new Set(matches.map((c) => c.id)))} aria-label="Select all" className={TB}>
+              <span className="group-data-[c3]/head:hidden">Select all</span>
+              <span className="hidden group-data-[c3]/head:inline">All</span>
             </button>
           )}
           {picked.length > 0 && (
             <button
               type="button"
               onClick={() => setPendingDelete({ kind: 'many' })}
-              className="inline-flex h-9 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-app-error px-3.5 text-label font-semibold text-app-error hover:bg-app-error/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text"
+              aria-label="Delete"
+              className={`${SQUARE_C1} inline-flex h-9 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-app-error px-3.5 text-label font-semibold text-app-error hover:bg-app-error/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-text`}
             >
               <Icon name="trash" size={16} />
-              Delete
+              <span className="group-data-[c1]/head:hidden">Delete</span>
             </button>
           )}
           <button type="button" aria-label="Exit select mode" title="Done" onClick={exitSelect} className={IB}>
@@ -480,10 +534,12 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
           </button>
         </div>
       ) : (
-        <div ref={headerRef} className="flex flex-wrap items-center gap-2 px-3.5">
+        <div ref={headerRef} className={`group/head flex flex-wrap items-center gap-2 ${besideToggle ? BESIDE : 'px-3.5'}`}>
           <h2
-            className={`m-0 mr-auto flex-none text-2xl leading-tight font-bold max-xs:mb-2 max-xs:basis-full xs:text-page ${
-              stacked || searchTakesOver ? 'mb-2 basis-full' : ''
+            className={`m-0 mr-auto flex-none leading-tight font-bold whitespace-nowrap ${
+              besideToggle
+                ? 'text-[clamp(18px,6.5vw,28px)] group-data-[c3]/head:text-[17px]'
+                : `text-2xl max-xs:mb-2 max-xs:basis-full xs:text-page ${stacked || searchTakesOver ? 'mb-2 basis-full' : ''}`
             }`}
           >
             {/* measured instead of the h2, which can be as wide as the whole row */}
@@ -492,8 +548,13 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
 
           {searchOpen ? (
             <div
+              data-search=""
               className={`flex h-9 items-center gap-2 rounded-xl border border-app-border-input bg-app-raised pr-1 pl-3 text-app-text-dim focus-within:border-app-primary focus-within:shadow-[0_0_0_3px_rgba(255,90,31,0.25)] ${
-                searchOwnRow ? 'min-w-0 grow basis-full' : 'ml-3 max-w-105 min-w-0 flex-1 basis-0'
+                searchOwnRow
+                  ? besideToggle
+                    ? 'order-last -ml-7 min-w-0 grow basis-[calc(100%+28px)] dock:-ml-2.5 dock:basis-[calc(100%+10px)]'
+                    : 'min-w-0 grow basis-full'
+                  : `max-w-105 min-w-0 flex-1 basis-0 ${besideToggle ? '' : 'ml-3'}`
               }`}
             >
               <Icon name="search" size={16} />
@@ -527,7 +588,7 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
               </button>
             </div>
           ) : (
-            <button ref={searchButton} type="button" aria-label="Search chats" title="Search" onClick={openSearch} className={IB}>
+            <button ref={searchButton} data-search="" type="button" aria-label="Search chats" title="Search" onClick={openSearch} className={IB}>
               <Icon name="search" size={16} />
             </button>
           )}
@@ -540,11 +601,11 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
               aria-expanded={filterOpen}
               aria-label="Filter by group"
               onClick={() => setFilterOpen((o) => !o)}
-              className={`${TB} ${filter !== null ? 'border-app-primary text-app-text' : ''}`}
+              className={`${TB} ${SQUARE_C1} ${filter !== null ? 'border-app-primary text-app-text group-data-[c1]/head:text-app-primary' : ''}`}
             >
               <Icon name="filter" size={16} />
-              <span className={`max-w-35 truncate ${filter === null ? 'max-xs:hidden' : ''}`}>{filterLabel}</span>
-              <Icon name="chevD" size={14} />
+              <span className={`max-w-35 truncate group-data-[c1]/head:hidden ${filter === null && !besideToggle ? 'max-xs:hidden' : ''}`}>{filterLabel}</span>
+              <Icon name="chevD" size={14} className="group-data-[c1]/head:hidden" />
             </button>
             {filterOpen && (
               <div
@@ -552,7 +613,7 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
                 onKeyDown={onFilterKey}
                 // on row 2 the menu starts at the search button (44px = its width plus the gap), else it ends at Filter
                 className={`absolute top-[calc(100%+6px)] z-10 flex min-w-[210px] max-w-[min(280px,calc(100vw-72px))] flex-col gap-0.5 rounded-xl border border-app-border bg-app-popup p-1.5 shadow-popup ${
-                  stacked ? '-left-11' : 'right-0 max-xs:right-auto max-xs:-left-11'
+                  besideToggle ? 'right-0' : stacked ? '-left-11' : 'right-0 max-xs:right-auto max-xs:-left-11'
                 }`}
               >
                 {[
@@ -569,8 +630,9 @@ export default function AllChats({ navHidden, store, onOpenChat, onDeleteChat, o
             )}
           </div>
 
-          <button ref={selectButton} style={searchTakesOver ? HIDDEN : undefined} type="button" onClick={enterSelect} className={`${TB} ${searchTakesOver ? 'absolute' : ''}`}>
-            Select
+          <button ref={selectButton} style={searchTakesOver ? HIDDEN : undefined} type="button" aria-label="Select" title="Select" onClick={enterSelect} className={`${TB} group-data-[c2]/head:w-9 group-data-[c2]/head:px-0 ${searchTakesOver ? 'absolute' : ''}`}>
+            <Icon name="check" size={16} className="hidden group-data-[c2]/head:block" />
+            <span className="group-data-[c2]/head:hidden">Select</span>
           </button>
         </div>
       )}
